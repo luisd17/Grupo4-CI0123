@@ -92,6 +92,17 @@ int getCodigoEstado(const std::string& resp) {
 
 
 /**
+ * extraerCuerpo - separa el body de la respuesta HTTP,
+ * corta after linea en blanco que separa .h del contenido
+ */
+std::string extraerCuerpo(const std::string& resp) {
+    size_t pos = resp.find("\r\n\r\n"); //blankLine marca fin de headers
+    if (pos == std::string::npos) return resp;  //if server no manda headers, returns todo el string como body
+    return resp.substr(pos + 4); //todo despues de blankLine = cuerpo
+}
+
+
+/**
  * replace - replaces apariciones de buscar' por
  * 'reemplazo' dentro de 's', en el mismo string 
  */
@@ -105,14 +116,47 @@ void replace(std::string& s, const std::string& buscar, const std::string& reemp
 
 
 /**
- * extraerCuerpo - separa el body de la respuesta HTTP,
- * corta after linea en blanco que separa .h del contenido
+ * cleanEtiquetas - deletes todo lo que este entre < >, recorre string char por char
  */
-std::string extraerCuerpo(const std::string& resp) {
-    size_t pos = resp.find("\r\n\r\n"); //blankLine marca fin de headers
-    if (pos == std::string::npos) return resp;  //if server no manda headers, returns todo el string como body
-    return resp.substr(pos + 4); //todo despues de blankLine = cuerpo
+std::string cleanEtiquetas(const std::string& html) {
+    std::string resultado; //texto sin tags
+    resultado.reserve(html.size());
+    bool dentroDeTag = false; //flag: entre un '< >'?
+    for (char c : html) { //recorrer char por char
+        if (c == '<') { dentroDeTag = true; resultado += '\n'; continue; } //etiqueta cambiada por salto linea
+        if (c == '>') { dentroDeTag = false; continue; } //final etiqueta
+        if (!dentroDeTag) resultado += c; //add tag si no estamos dentro de un tag
+    }
+    return resultado; 
 }
+
+/**
+ * cleanHTML - limpia HTML: quita etiquetas, decodifica
+ * (&nbsp; &amp; etc.) y colapsa espacios/lineas vacias
+ */
+std::string cleanHTML(const std::string& html) {
+    std::string sinTags = cleanEtiquetas(html); //quita etiquetas HTML
+
+    replace(sinTags, "&nbsp;", " ");
+    replace(sinTags, "&amp;", "&"); 
+    replace(sinTags, "&lt;", "<"); 
+    replace(sinTags, "&gt;", ">"); 
+    replace(sinTags, "&quot;", "\""); 
+    replace(sinTags, "&#39;", "'");
+
+    std::istringstream iss(sinTags); //reads linea por linea
+    std::ostringstream oss; //arma resultado
+    std::string linea;
+    while (std::getline(iss, linea)) { //recorre lineas
+        size_t ini = linea.find_first_not_of(" \t\r");
+        size_t fin = linea.find_last_not_of(" \t\r"); 
+        if (ini == std::string::npos) continue; 
+        oss << linea.substr(ini, fin - ini + 1) << "\n"; //add linea trim
+    }
+    return oss.str();
+}
+
+
 
 
 int main() {
