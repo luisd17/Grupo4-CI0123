@@ -92,6 +92,19 @@ int getCodigoEstado(const std::string& resp) {
 
 
 /**
+ * replace - replaces apariciones de buscar' por
+ * 'reemplazo' dentro de 's', en el mismo string 
+ */
+void replace(std::string& s, const std::string& buscar, const std::string& reemplazo) {
+    size_t pos = 0; //posicion desde donde seguimos buscando
+    while ((pos = s.find(buscar, pos)) != std::string::npos) { //mientras sigamos encontrando 'buscar'
+        s.replace(pos, buscar.size(), reemplazo); //reemplazamos esa aparicion
+        pos += reemplazo.size(); //avanzamos despues del reemplazo, para no volver a matchear ahi
+    }
+}
+
+
+/**
  * extraerCuerpo - separa el body de la respuesta HTTP,
  * corta after linea en blanco que separa .h del contenido
  */
