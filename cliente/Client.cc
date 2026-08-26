@@ -39,3 +39,16 @@ struct ItemFactura {
 };
 static std::vector<ItemFactura> shoppingCart;
 
+
+int main() {
+    std::cout << "---TicAmazon---" << std::endl;
+    std::cout << "---Isla 4 en Funcionamiento---" << std::endl;
+
+    pruebaListCat(CAT_EQUIPO, false);
+    pruebaCatEmpty();
+    pruebaCatNoExiste();
+    pruebaErrorComm();
+   
+    std::cout << "\n---Fin de pruebas---" << std::endl;
+    return 0;
+}
