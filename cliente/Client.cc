@@ -157,6 +157,68 @@ std::string cleanHTML(const std::string& html) {
 }
 
 
+/**
+ * esNum - checks si string son digitos
+ */
+bool esNum(const std::string& s) {
+    if (s.empty()) return false; //string empty no es numero
+    for (char c : s) { //revisa cada char
+        if (!isdigit((unsigned char)c)) return false; //si char no es digito, no es numero
+    }
+    return true;
+}
+
+/**
+ * parseProd - extrae lista de producto del texto ya limpio de
+ * HTML, se usa "Bodega-" como ancla para cada fila y se valida que
+ * cantidad/precio sean numericos antes de aceptar la fila, si no,
+ * se descarta esa fila en vez de mezclar campos invalidos
+ */
+std::vector<Producto> parseProd(const std::string& textoLimpio) {
+    std::vector<std::string> lineas; //guarda cada linea no empty
+    std::istringstream iss(textoLimpio);
+    std::string linea;
+    while (std::getline(iss, linea)) { //separa texto en lineas
+        if (!linea.empty()) lineas.push_back(linea); //guarda las que no esten vacias
+    }
+
+    std::vector<Producto> productos; //result final
+    for (size_t i = 0; i < lineas.size(); ++i) { //recorre todas las lineas
+        if (lineas[i].rfind("Bodega-", 0) != 0) continue;  //si no empieza con "Bodega-", no es inicio de fila
+
+        if (i + 4 >= lineas.size()) continue;  //no hay suficientes lineas despues para completar la fila
+        const std::string& categoria = lineas[i + 1];
+        const std::string& descripcion = lineas[i + 2]; 
+        const std::string& cantidadStr = lineas[i + 3];
+        const std::string& precioStr = lineas[i + 4];
+
+        if (!esNum(cantidadStr) || !esNum(precioStr)) {
+            //fila corrupta tokens sueltos del servidor
+            continue; //si cantidad o precio no son numeros validos, salta
+        }
+
+        Producto p; //arma producto
+        p.bodega = lineas[i]; //linea ancla
+        p.categoria = categoria;
+        p.descripcion = descripcion;
+        p.cantidad = std::stoi(cantidadStr); //texto a int
+        p.precio = std::stod(precioStr); //texto a double
+
+        //intermediario esta en la linea "IntN" mas cercana hacia atras
+        for (int j = (int)i - 1; j >= 0; --j) { //busca hacia atras desde la fila act
+            if (lineas[j].rfind("Int", 0) == 0) { //primera linea que empiece con int es el intermediario
+                p.intermediario = lineas[j];
+                break;
+            }
+        }
+
+        productos.push_back(p); //agrega producto ya armado a la lista
+        i += 4;
+    }
+    return productos;
+}
+
+
 
 
 int main() {
