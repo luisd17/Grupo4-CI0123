@@ -60,6 +60,8 @@ std::string urlEncode(const std::string& s) {
     return enc.str();
 }
 
+
+
 /**
  * buildGET - arma texto de una request HTTP GET, en el
  * formato que espera el servidor "HTTP/1.1" pegado a la ruta, y el header host
@@ -69,6 +71,24 @@ std::string buildGET(const std::string& path) {
     return "GET " + path + " HTTP/1.1\r\nhost: redes.ecci\r\n\r\n"; //linea GET + header host
 }
 
+
+/**
+ * getCodigoEstado - finds el codigo de estado HTTP en
+ * la primera linea de la respuesta ("HTTP/1.1 200 OK..."), usando find/substr 
+ */
+int getCodigoEstado(const std::string& resp) {
+    if (resp.rfind("HTTP/", 0) != 0) return -1; //if- no arranca con "HTTP/" no es una respuesta HTTP valida
+    size_t espacio1 = resp.find(' ');
+    if (espacio1 == std::string::npos) return -1; //no encontro espacio, weird
+    size_t espacio2 = resp.find(' ', espacio1 + 1);
+    if (espacio2 == std::string::npos) return -1; //no encontro el segundo espacio
+    std::string codigoStr = resp.substr(espacio1 + 1, espacio2 - espacio1 - 1);
+    try {
+        return std::stoi(codigoStr); //turns a int
+    } catch (...) {
+        return -1; //if not valido, return -1
+    }
+}
 
 int main() {
     std::cout << "---TicAmazon---" << std::endl;
