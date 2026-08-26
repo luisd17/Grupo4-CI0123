@@ -90,6 +90,18 @@ int getCodigoEstado(const std::string& resp) {
     }
 }
 
+
+/**
+ * extraerCuerpo - separa el body de la respuesta HTTP,
+ * corta after linea en blanco que separa .h del contenido
+ */
+std::string extraerCuerpo(const std::string& resp) {
+    size_t pos = resp.find("\r\n\r\n"); //blankLine marca fin de headers
+    if (pos == std::string::npos) return resp;  //if server no manda headers, returns todo el string como body
+    return resp.substr(pos + 4); //todo despues de blankLine = cuerpo
+}
+
+
 int main() {
     std::cout << "---TicAmazon---" << std::endl;
     std::cout << "---Isla 4 en Funcionamiento---" << std::endl;
