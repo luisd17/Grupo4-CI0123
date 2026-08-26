@@ -12,10 +12,10 @@
 //server
 static const char* HOST_SSL = "os.ecci.ucr.ac.cr";
 static const char* HOST_PLANO_CASA = "163.178.104.62"; 
-static const int PUERTO_PLANO    = 80;
+static const int PUERTO_PLANO = 80;
 
-static const char* BASE_PATH  = "/TicAmazon/list.php";
-static const char* PARAM_CAT  = "category"; 
+static const char* BASE_PATH = "/TicAmazon/list.php";
+static const char* PARAM_CAT = "category"; 
 
 //cat que espera el server
 static const std::string CAT_EQUIPO = "Isla 4";
