@@ -1,79 +1,93 @@
-#include <iostream>
+#include <iostream> 
 #include <string>
-#include <sstream>
-#include <vector>
+#include <sstream> 
+#include <vector> 
 #include <iomanip>
-#include <cstring>
+#include <cstring> 
 
-#include "VSocket.h"
-#include "Socket.h"
+#include "VSocket.h" 
+#include "Socket.h" 
 #include "SSLSocket.h"
 
 //server
 static const char* HOST_SSL = "os.ecci.ucr.ac.cr";
-static const char* HOST_PLANO_CASA = "163.178.104.62";
+static const char* HOST_PLANO_CASA = "163.178.104.62"; 
 static const int PUERTO_PLANO    = 80;
 
 static const char* BASE_PATH  = "/TicAmazon/list.php";
-static const char* PARAM_CAT  = "category";
+static const char* PARAM_CAT  = "category"; 
 
 //cat que espera el server
 static const std::string CAT_EQUIPO = "Isla 4";
 
-static const int MAXLINE = 4096;
+static const int MAXLINE = 4096; //tam buffer de lectura por cada Read()
 
 //structs
-struct Producto {
+struct Producto { 
     std::string intermediario;
-    std::string bodega;
+    std::string bodega; 
     std::string categoria;
-    std::string descripcion;
+    std::string descripcion; 
     int cantidad = 0;
-    double precio = 0.0;
+    double precio = 0.0; 
 };
 
-struct ItemFactura {
+struct ItemFactura { 
     std::string nombre;
-    int cant;
-    double precioCU;
+    int cant; 
+    double precioCU; 
 };
 static std::vector<ItemFactura> shoppingCart;
 
 //auxiliares
+
+/**
+ * urlEncode - codifica un string para meterlo en un query string de
+ * una URL. No toca letras/numeros, convierte espacio a %20 y todo lo demas a su codigo hex %XX
+ */
 std::string urlEncode(const std::string& s) {
-    std::ostringstream enc; //para armar el string encodead
+    std::ostringstream enc; //para armar el string encodeado
     for (unsigned char c : s) { //recorremos cada char del string og
         if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
-            enc << c;
+            enc << c; 
         } else if (c == ' ') {
-            enc << "%20"; //turn a su codif URL
-        } else { //otro char
+            enc << "%20"; 
+        } else { //cualquier otro char especial
             enc << '%' << std::uppercase << std::hex << std::setw(2)
-                << std::setfill('0') << (int)c << std::nouppercase << std::dec; //codigo hex de 2 dig con cero a la izquierda si falta
+                << std::setfill('0') << (int)c << std::nouppercase << std::dec; //codigo hex de 2 dig, con cero a la izquierda si hace falta
         }
     }
     return enc.str();
 }
 
+/**
+ * buildGET - arma texto de una request HTTP GET, en el
+ * formato que espera el servidor "HTTP/1.1" pegado a la ruta, y el header host
+ * como el string literal 
+ */
+std::string buildGET(const std::string& path) {
+    return "GET " + path + " HTTP/1.1\r\nhost: redes.ecci\r\n\r\n"; //linea GET + header host
+}
+
 
 int main() {
-    std::cout << ""---TicAmazon---"" << std::endl;
-    std::cout << ""---Isla 4 en Funcionamiento---""<< std::endl;
+    std::cout << "---TicAmazon---" << std::endl;
+    std::cout << "---Isla 4 en Funcionamiento---" << std::endl;
 
-    std::string linea;
-    while (std::cout << "\n> " && std::getline(std::cin, linea)) {
-        if (linea == "salir") break;
+    std::string linea; 
+    while (std::cout << "\n> " && std::getline(std::cin, linea)) { 
+        if (linea == "salir") break; 
         if (linea == "FALLA") {
             pruebaErrComm();
+            continue; 
+        }
+        if (linea.rfind("PRODUCTO ", 0) == 0) { 
+            pruebaFindProd(linea.substr(9)); 
             continue;
         }
-        if (linea.rfind("PRODUCTO ", 0) == 0) {
-            pruebaFindProd(linea.substr(9));
-            continue;
-        }
-        pruebaListCat(linea, /*agregarACarrito=*/false);
+        pruebaListCat(linea, /*addCarrito=*/false); 
     }
 
-    std::cout << "\n---Fin de pruebas---" << std::endl;
+    std::cout << "\n---Fin de pruebas---" << std::endl; 
     return 0;
 }
