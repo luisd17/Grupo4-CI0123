@@ -67,3 +67,86 @@ void Intermediario::manejarReCat( const std::string & categoria ) {
         rotular( ID_INTERMEDIARIO, ID_CLIENTE, respuesta, "listado reenviado al cliente" );
     }
 }
+
+void Intermediario::manejarReProd( const std::string & nombre ) {
+    if ( !validarProducto( nombre ) ) {
+        std::ostringstream err;
+        err << "ERR_FORMAT RE_PROD nombre_producto " << nombre;
+        buzon_.Enviar( err.str().c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, err.str(), "nombre de producto no cumple regex" );
+        return;
+    }
+
+    std::ostringstream fwd;
+    fwd << "FIND_PROD " << nombre;
+    buzon_.Enviar( fwd.str().c_str(), canal( ID_INTERMEDIARIO, idBodega_ ) );
+    rotular( ID_INTERMEDIARIO, idBodega_, fwd.str(), "consultando a " + nombreBodega_ );
+
+    struct { long mtype; char texto[ TAM_MAX_MENSAJE ]; } resp;
+    int intentos = 2;
+    int st = buzon_.RecibirConEspera( &resp, sizeof( resp.texto ),
+                                       canal( idBodega_, ID_INTERMEDIARIO ), intentos, 300 );
+
+    if ( st == -1 ) {
+        std::ostringstream err;
+        err << "ERR_COMM " << nombreBodega_ << " FIND_PROD " << intentos;
+        buzon_.Enviar( err.str().c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, err.str(), nombreBodega_ + " no respondio" );
+        return;
+    }
+
+    std::string respuesta( resp.texto );
+    std::istringstream issResp( respuesta );
+    std::string verboResp;
+    issResp >> verboResp;
+
+    if ( verboResp == "PROD_FOUND" ) {
+        std::string nom, precio, stock, descripcion;
+        issResp >> nom >> precio >> stock;
+        std::getline( issResp, descripcion );
+        std::ostringstream out;
+        out << "PROD " << nom << " " << precio << " " << stock << " " << descripcion;
+        buzon_.Enviar( out.str().c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, out.str(), "detalle de producto" );
+    } else { // PROD_NOT_FOUND
+        std::ostringstream out;
+        out << "PROD_NOT_AVAIL " << nombre << " no encontrado";
+        buzon_.Enviar( out.str().c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, out.str(), "producto no disponible" );
+    }
+}
+
+void Intermediario::ejecutar() {
+    registrarBodega();
+
+    while ( true ) {
+        struct { long mtype; char texto[ TAM_MAX_MENSAJE ]; } msg;
+
+        try {
+            buzon_.Recibir( &msg, sizeof( msg.texto ), canal( ID_CLIENTE, ID_INTERMEDIARIO ) );
+        } catch ( const std::runtime_error & ) {
+            return; // el buzon fue destruido: salida de respaldo
+        }
+
+        std::string linea( msg.texto );
+        rotular( ID_CLIENTE, ID_INTERMEDIARIO, linea, "peticion recibida" );
+
+        std::istringstream iss( linea );
+        std::string verbo;
+        iss >> verbo;
+
+        if ( verbo == "EXIT" ) {
+            rotular( ID_CLIENTE, ID_INTERMEDIARIO, linea, "orden de cierre recibida del cliente" );
+            buzon_.Enviar( "EXIT", canal( ID_INTERMEDIARIO, idBodega_ ) );
+            return;
+        } else if ( verbo == "RE_CAT" ) {
+            std::string categoria;
+            iss >> categoria;
+            manejarReCat( categoria );
+        } else if ( verbo == "RE_PROD" ) {
+            std::string nombre;
+            iss >> nombre;
+            manejarReProd( nombre );
+        }
+    }
+}
