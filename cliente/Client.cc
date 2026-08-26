@@ -411,6 +411,51 @@ void pruebaFindProd(const std::string& nombreProducto) {
     printProd(encontrados); 
 }
 
+/**
+ * pruebaErrComm - fuerza error
+ */
+void pruebaErrComm() {
+    const char* hostPruebaFalla = "127.0.0.1"; //loopback local, para error rapido y sin depender de la red
+    std::cout << "\n[Cliente -> Servidor] RE_CAT Isla4 (falla de red)\n";
+    VSocket* client = nullptr;
+    try {
+        client = new Socket('s'); //socket TCP plano normal
+        int r = client->Connect(hostPruebaFalla, 9);  //puerto discard
+        if (r != 0) throw std::runtime_error("Connect fallo"); //si Connect no devuelve 0, fuerzacatch
+        delete client;  //destructor cierra el socket
+        std::cout << "[Servidor -> Cliente] (puerto de prueba si contesto)\n"; //
+    } catch (const std::exception& e) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM Servidor RE_CAT (" << e.what() << ")\n"; //caso esperado: fallo la conexion
+        delete client;
+    }
+}
+
+/**
+ * pruebaFactura - prints factura con lo que haya en el carrito
+ */
+void pruebaFactura() {
+    std::cout << "\n---Factura TicAmazon ---\n";
+    std::cout << "Categoria: " << CAT_EQUIPO << "\n";
+    if (shoppingCart.empty()) {
+        std::cout << "(sin productos agregados)\n"; //carrito vacio
+    } else {
+        double total = 0.0; //total a pagar
+        std::cout << std::left << std::setw(20) << "Producto" << std::setw(8)
+                  << "Cant." << std::setw(10) << "P.Unit" << "Subtotal\n";
+        for (auto& item : shoppingCart) { //recorre cada linea del carrito
+            double subtotal = item.cant * item.precioCU; //subtotal de esa linea
+            total += subtotal; //sumado al total general
+            std::cout << std::left << std::setw(20) << item.nombre
+                      << std::setw(8) << item.cant
+                      << std::fixed << std::setprecision(2)
+                      << std::setw(10) << item.precioCU
+                      << subtotal << "\n";
+        }
+        std::cout << "------------------------------------------------------\n"; 
+        std::cout << "TOTAL: " << std::fixed << std::setprecision(2) << total << "\n";
+    }
+}
+
 
 int main() {
     std::cout << "---TicAmazon---" << std::endl;
