@@ -219,6 +219,104 @@ std::vector<Producto> parseProd(const std::string& textoLimpio) {
 }
 
 
+/**
+ * printProd - prints en pantalla lista de producto parseados
+ */
+void printProd(const std::vector<Producto>& productos) {
+    for (auto& p : productos) { //recorremos cada producto
+        std::cout << "  - " << p.descripcion
+                  << " | categoria: " << p.categoria
+                  << " | bodega: " << p.bodega << " (" << p.intermediario << ")"
+                  << " | cantidad: " << p.cantidad
+                  << " | precio: " << p.precio << "\n"; //un renglon con todos los campos del producto
+    }
+}
+
+//capa red
+struct respuestaHTTP { //resultado de intentar hablar con el servidor
+    bool exito = false; 
+    bool usoSSL = false; 
+    int codigo = -1; //-1 si no se pudo interpretar
+    std::string cuerpoLimpio;
+};
+
+/**
+ * read - reads lo disponible del socket, acumulando en un string.
+ */
+std::string read(VSocket* socket) {
+    char buffer[MAXLINE]; //buffer temp para cada Read()
+    std::string acumulado; //junta lo leido
+    try {
+        int leidos; //cuantos bytes trajo el ultimo Read()
+        while ((leidos = socket->Read(buffer, MAXLINE - 1)) > 0) { //mientras siga llegando datos
+            acumulado.append(buffer, leidos); //agregar al acumulado
+        }
+    } catch (const std::exception&) {
+        //lo que ya se acumulo hasta aqui es lo que hay
+    }
+    return acumulado;
+}
+
+/**
+ * getHTTP - GET al servidor de bodega. Intenta primero SSL y si falla, cae al
+ * fallback sin SSL (IP publica, puerto 80)
+ */
+respuestaHTTP getHTTP(const std::string& path) {
+    respuestaHTTP resultado; //resultado que se va a devolver
+
+    //intento 1: SSL sobre IPv4
+    {
+        VSocket* client = nullptr; //puntero base
+        try {
+            client = new SSLSocket(); //IPv4 
+            if (client->Connect(HOST_SSL, "https") == 0) {
+                std::string peticion = buildGET(path); //arma texto del GET
+                client->Write(peticion.c_str()); //mandado por socket SSL
+                std::string respuesta = read(client);
+                delete client; 
+
+                resultado.exito = true; //request SSL works
+                resultado.usoSSL = true; //marca que fue por SSL
+                resultado.codigo = getCodigoEstado(respuesta); //extrae el codigo HTTP
+                resultado.cuerpoLimpio = cleanHTML(extraerCuerpo(respuesta)); //body limpio de HTML
+                return resultado;
+            }
+            delete client; //Connect fallo
+        } catch (const std::exception& e) {
+            std::cerr << "  (SSL fallo: " << e.what() << ", cayendo a HTTP plano)\n";
+            delete client;
+        }
+    }
+
+    //intento 2: sin SSL
+    {
+        VSocket* client = nullptr; //puntero base, apunta a un Socket plano
+        try {
+            client = new Socket('s');  //IPv4 
+            if (client->Connect(HOST_PLANO_CASA, PUERTO_PLANO) != 0) { //!=0 = Connect fallo
+                throw std::runtime_error("Connect (plano) fallo");
+            }
+            std::string peticion = buildGET(path); 
+            client->Write(peticion.c_str()); //manda por socket plano
+            std::string respuesta = read(client);
+            delete client;
+
+            resultado.exito = true; //la conexion plana funciono
+            resultado.usoSSL = false; //marcamos que NO fue por SSL
+            resultado.codigo = getCodigoEstado(respuesta); //codigo HTTP de la respuesta
+            resultado.cuerpoLimpio = cleanHTML(extraerCuerpo(respuesta)); //body limpio
+            return resultado; 
+
+        } catch (const std::exception& e) {
+            std::cerr << "  (conexion plana tambien fallo: " << e.what() << ")\n"; //ni SSL ni plano funcionaron
+            delete client;
+        }
+    }
+
+    resultado.exito = false; //dos intentos fallaron
+    return resultado;
+}
+
 
 
 int main() {
