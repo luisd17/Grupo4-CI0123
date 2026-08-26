@@ -317,6 +317,99 @@ respuestaHTTP getHTTP(const std::string& path) {
     return resultado;
 }
 
+//casos prueba
+
+/**
+ * pruebaListCat - consulta al servidor por una categoria, prints resultados
+ */
+void pruebaListCat(const std::string& categoria, bool addCarrito) {
+    std::cout << "\n[Cliente -> Servidor] RE_CAT " << categoria << "\n"; //request
+
+    std::string path = std::string(BASE_PATH) + "?" + PARAM_CAT + "=" +
+                        urlEncode(categoria); //arma ruta con el query param ya codificado
+    respuestaHTTP r = getHTTP(path); //request SSL o fallback
+
+    if (!r.exito) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM Servidor RE_CAT\n"; //no se pudo ni conectar
+        return;
+    }
+    std::cout << "  (conexion via " << (r.usoSSL ? "SSL/HTTPS" : "HTTP plano")
+              << ", codigo HTTP " << r.codigo << ")\n"; //mostrar como se conecto y el codigo HTTP que devolvio el server
+
+    if (r.codigo != 200) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM_HTTP RE_CAT codigo=" << r.codigo << "\n"; //distinto de 200 = algo mal
+        return;
+    }
+
+    std::vector<Producto> productos = parseProd(r.cuerpoLimpio); //parsea tabla de productos
+    if (productos.empty()) {
+        std::cout << "[Servidor -> Cliente] PROD_LIST_EMPT \"No hay productos "
+                     "disponibles en la categoria '" << categoria << "'\"\n"; //not found ninguna fila valida
+        return;
+    }
+
+    //si no se filtra por categoria - todas las categorias muestra preview
+    bool listaCompleta = categoria.empty(); //true si el usuario pidio todas las categorias
+    size_t limite = (listaCompleta && productos.size() > 5) ? 5 : productos.size(); //si es listado completo y hay muchos solo muestra 5
+
+    std::cout << "[Servidor -> Cliente] PROD_LIST " << productos.size() << " items"; //cuantos productos found en total
+    if (limite < productos.size()) std::cout << " (mostrando los primeros " << limite << ")"; 
+    std::cout << "\n";
+    std::vector<Producto> aMostrar(productos.begin(), productos.begin() + limite); 
+    printProd(aMostrar);
+
+    if (addCarrito) { //si piden agregar al carrito
+        for (auto& p : productos) { //recorre all productos encontrados
+            shoppingCart.push_back({p.descripcion, 1, p.precio}); //entra al carrito con cantidad 1
+        }
+    }
+}
+
+/**
+ * aMinusculas - convierte un string completo a minusculas
+ */
+std::string aMinusculas(const std::string& s) {
+    std::string r = s; //copia del string original
+    for (char& c : r) c = (char)tolower((unsigned char)c); //cada char a minuscula
+    return r;
+}
+
+/**
+ * pruebaFindProd - finds producto por nombre dentro del catalogo completo
+ */
+void pruebaFindProd(const std::string& nombreProducto) {
+    std::cout << "\n[Cliente -> Servidor] RE_PROD \"" << nombreProducto
+              << "\" (buscando en el catalogo completo)\n"; 
+
+    respuestaHTTP r = getHTTP(std::string(BASE_PATH) + "?" + PARAM_CAT + "="); //pedir todo el catalogo = vacio
+    if (!r.exito) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM Servidor RE_PROD\n"; //no se pudo conectar
+        return;
+    }
+    if (r.codigo != 200) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM_HTTP RE_PROD codigo=" << r.codigo << "\n";
+        return;
+    }
+
+    std::vector<Producto> todos = parseProd(r.cuerpoLimpio); //parsea catalogo
+    std::string buscado = aMinusculas(nombreProducto); //normaliza el texto buscado a minusculas
+
+    std::vector<Producto> encontrados; //los que hagan match
+    for (auto& p : todos) { //recorrer catalogo
+        if (aMinusculas(p.descripcion).find(buscado) != std::string::npos) { //coincidencia parcial
+            encontrados.push_back(p); //agrega a encontrados
+        }
+    }
+
+    if (encontrados.empty()) {
+        std::cout << "[Servidor -> Cliente] PROD_NOT_AVAIL \"" << nombreProducto
+                  << " no encontrado\"\n"; //ninguna coincidencia
+        return;
+    }
+    std::cout << "[Servidor -> Cliente] PROD " << encontrados.size()
+              << " coincidencia(s)\n"; //cuantas coincidencias hubo
+    printProd(encontrados); 
+}
 
 
 int main() {
