@@ -10,24 +10,36 @@
  **/
 
 #include <stdexcept>
+#include <cstring>
+#include <cerrno>
+#include <unistd.h>
+#include <sys/ipc.h>
+#include <sys/msg.h>
 
 #include "Buzon.h"
 
+// Estructura que exige msgsnd/msgrcv.
+//char texto es la linea de protocolo que se envía/recibe.
+struct MsgBuf {
+    long mtype;
+    char texto[ TAM_TEXTO ];
+};
 
 /**
   *  Class constructor
   *
  **/
 Buzon::Buzon() {
-   int st = -1;
+    // IPC_CREAT: si la cola con esa llave ya existe se conecta a ella.
+    // Si no existe, la crea. 0666 da permiso de lectura/escritura a cualquier usuario.
+    int st = msgget( KEY, IPC_CREAT | 0666 );
 
-   // Use msgget to create a new mailbox
-   // st = msgget( KEY, IPC_CREAT | 0x0 );
+    if ( -1 == st ) {
+        throw std::runtime_error( "Buzon::Buzon( int )" );
+    }
 
-   if ( -1 == st ) {
-      throw std::runtime_error( "Buzon::Buzon( int )" );
-   }
-
+    id = st;
+    owner = getpid();
 }
 
 
@@ -36,14 +48,13 @@ Buzon::Buzon() {
   *
  **/
 Buzon::~Buzon() {
-   int st = -1;
+    //Se reporta el error si no se pudo eliminar la cola pero no se elimina aquí
+    int st = msgctl( id, IPC_RMID, nullptr );
 
-   // Use msgctl to destroy mailbox
-
-   if ( -1 == st ) {
-      throw std::runtime_error( "Buzon::~Buzon( int )" );
-   }
-
+    if ( -1 == st && errno != EINVAL ) {
+        // EINVAL significa "la cola ya no existe"
+        fprintf( stderr, "Buzon::~Buzon(): no se pudo eliminar la cola (%s)\n", strerror( errno ) );
+    }
 }
 
 
@@ -54,16 +65,25 @@ Buzon::~Buzon() {
   *
  **/
 int Buzon::Enviar( const char * mensaje, long tipo ) {
-   int st = -1;
+    MsgBuf msg;
+    msg.mtype = tipo;
 
-   // Use msgsnd to send the message
+    // strncpy + terminador: evita desbordar el buffer si "mensaje"
+    // llegara a ser más largo que TAM_TEXTO 
+    strncpy( msg.texto, mensaje, TAM_TEXTO - 1 );
+    msg.texto[ TAM_TEXTO - 1 ] = '\0';
 
-   if ( -1 == st ) {
-      throw std::runtime_error( "Buzon::Enviar( const char * )" );
-   }
+    // msgsnd solo necesita el tamaño de los datos que se necesitan después de mtype,
+    // no el struct completo.
+    size_t tam = strlen( msg.texto ) + 1;
 
-   return st;
+    int st = msgsnd( id, &msg, tam, 0 );
 
+    if ( -1 == st ) {
+        throw std::runtime_error( "Buzon::Enviar( const char * )" );
+    }
+
+    return st;
 }
 
 
@@ -71,21 +91,24 @@ int Buzon::Enviar( const char * mensaje, long tipo ) {
   *  Send method
   *
   *  @param     const void * mensaje: estructura con el mensaje a enviar
-  *  @param	int cantidad: cantidad de bytes a enviar
+  *  @param int cantidad: cantidad de bytes a enviar
   *
   *
  **/
 int Buzon::Enviar( const void * mensaje, int cantidad, long tipo ) {
-   int st = -1;
 
-   // Use msgsnd to send the message
+    char * buffer = new char[ sizeof( long ) + cantidad ];
+    *reinterpret_cast<long *>( buffer ) = tipo;
+    memcpy( buffer + sizeof( long ), mensaje, cantidad );
 
-   if ( -1 == st ) {
-      throw std::runtime_error( "Buzon::Enviar( const void *, int, long )" );
-   }
+    int st = msgsnd( id, buffer, cantidad, 0 );
+    delete [] buffer;
 
-   return st;
+    if ( -1 == st ) {
+        throw std::runtime_error( "Buzon::Enviar( const void *, int, long )" );
+    }
 
+    return st;
 }
 
 
@@ -93,20 +116,47 @@ int Buzon::Enviar( const void * mensaje, int cantidad, long tipo ) {
   *  Receive method
   *
   *  @param     const void * mensaje: estructura con el mensaje a enviar
-  *  @param	int cantidad: cantidad de bytes a enviar
+  *  @param int cantidad: cantidad de bytes a enviar
   *
   *
  **/
 int Buzon::Recibir( void * mensaje, int cantidad, long tipo ) {
-   int st = -1;
+    // "mensaje" debe apuntar a un struct.
+    // Al pasar "tipo" > 0, msgrcv devuelve el primer mensaje de ese tipo que haya en la cola.
+    // Esto sirve para solo utilizar 1 buzon compartido entre los tres hilos, y que cada quien reciba solo lo que le corresponde.
+    int st = msgrcv( id, mensaje, cantidad, tipo, 0 );
 
-   // Use msgrcv to send the message
+    if ( -1 == st ) {
+        throw std::runtime_error( "Buzon::Recibir( void *, int, long )" );
+    }
 
-   if ( -1 == st ) {
-      throw std::runtime_error( "Buzon::Recibir( void *, int, long )" );
-   }
-
-   return st;
-
+    return st;
 }
 
+
+/**
+  *  Receive with retry/timeout
+  *
+  *  Sirve para el caso ERR_COMM del protocolo: no se bloquea si la bodega no contesta.
+  *  Se usa IPC_NOWAIT para preguntar si ya llegó algo sin bloquear, y si no ha llegado se reintenta
+  *  después de una espera corta.
+  *
+ **/
+int Buzon::RecibirConEspera( void * mensaje, int cantidad, long tipo, int intentos, int esperaMs ) {
+    for ( int i = 0; i < intentos; ++i ) {
+        int st = msgrcv( id, mensaje, cantidad, tipo, IPC_NOWAIT );
+
+        if ( st != -1 ) {
+            return st;             // llegó el mensaje
+        }
+
+        if ( errno != ENOMSG ) {
+            // Fue un error real (no "todavía no hay mensaje")
+            throw std::runtime_error( "Buzon::RecibirConEspera( void *, int, long, int, int )" );
+        }
+
+        usleep( esperaMs * 1000 );  // todavía no llega: esperar y reintentar
+    }
+
+    return -1; // quien llama debe reportar ERR_COMM
+}
