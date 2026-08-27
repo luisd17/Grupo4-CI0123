@@ -27,6 +27,36 @@ PROYECTO INTEGRADOR DE SISTEMAS OPERATIVOS Y REDES DE COMUNICACIÓN DE DATOS
 | `docs/` | Protocolo, casos de prueba |
 | `entrega/` | Documento de entrega y presentación |
 
+## socketClass (`socketClass/`)
+Cliente HTTP que habla directo con el servidor real de bodega (SSL sobre `os.ecci.ucr.ac.cr`). Usa la jerarquía de clases `VSocket` / `Socket` / `SSLSocket` provista, sobre IPv4 únicamente. Limpia el HTML de la respuesta y lo parsea a productos estructurados (`Bodega-`, categoría, descripción, cantidad, precio), lo que permite listar por categoría, buscar producto por nombre en todo el catálogo, armar un carrito y generar una factura proforma. Todo se maneja con comandos de texto, así que se puede correr manualmente con múltiples entradas o utilizar un archivo de casos de prueba.
+
+**Archivos:**
+| Capa | Archivo | Qué hace |
+|---|---|---|
+| Base (jerarquía de sockets) | `VSocket.h` / `VSocket.cc` | Clase base abstracta: creación del socket, `TryToConnect`, `Close` |
+| | `Socket.h` / `Socket.cc` | Socket TCP plano (sin SSL) |
+| | `SSLSocket.h` / `SSLSocket.cc` | Socket TCP con SSL/TLS (OpenSSL) |
+| Cliente | `Client.cc` | Parseo HTML a productos, `RE_CAT`/`RE_PROD`, carrito, factura proforma
+| Pruebas | `pruebas.sh` | Casos de prueba automatizados, deja evidencia en `resultados.txt` |
+| Build | `makefile` | Compila `Client` con la jerarquía de sockets y enlaza OpenSSL (`-lssl -lcrypto`) |
+
+### Cómo compilar y correr
+Requiere OpenSSL (`libssl-dev`) instalado.
+```bash
+cd socketClass
+make
+./Client
+```
+Comandos disponibles una vez corriendo: `<categoria>` (listado), `PRODUCTO <nombre>` (búsqueda), `AGREGAR <nombre> <cantidad>` (carrito), `FACTURA`, `FALLA` (simula error de comunicación), `salir`. Los casos de prueba automatizados corren con `./pruebas.sh` (o `make test`).
+
+## Protocolo (`docs/`)
+Diseño del protocolo propio del equipo para la comunicación Cliente - Intermediario - Servidor: formato de mensaje, tabla de campos con sus tamaños y regex de validación, y los flujos de cada operación (listado de categoría, detalle de producto, agregar al carrito, factura proforma, y los tres tipos de error: formato, tamaño y comunicación). Es el protocolo que implementa `simulacion/` con hilos y buzón — el cliente HTTP de `socketClass/` no lo envía por la red exactamente, pero reutiliza el mismo vocabulario en los rótulos de log para que ambos se lean igual.
+
+**Archivos:**
+| Archivo | Qué hace |
+|---|---|
+| `Protocolo.pdf` | Formato de mensaje, campos, regex de validación y los tipos de mensaje del protocolo |
+
 ## Simulación (`simulacion/`)
 
 Programa con hilos que simula la interacción entre el intermediario y la bodega usando el protocolo propio del equipo, sin sockets ni red. Tres hilos (`Cliente`, `Intermediario`, `Bodega`) se comunican a través de un único `Buzon` (cola de mensajes System V, `msgget`/`msgsnd`/`msgrcv`), usando el campo `mtype` como "canal" para saber quién le habla a quién. El programa despliega en terminal un rótulo por cada mensaje intercambiado (`[Origen -> Destino] mensaje  explicación`), cubriendo los casos del protocolo: listado de categoría, categoría sin formato válido, categoría que la bodega no atiende, detalle de producto, producto no encontrado, y falla de comunicación (`ERR_COMM`).
