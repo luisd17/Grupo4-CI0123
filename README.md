@@ -19,8 +19,7 @@ PROYECTO INTEGRADOR DE SISTEMAS OPERATIVOS Y REDES DE COMUNICACIÓN DE DATOS
 ## Estructura
 
 ```
-comun/            jerarquía Socket / VSocket, compartida
-cliente/          cliente HTTP: categorías, carrito, factura proforma
+socketClass/      cliente HTTP: categorías, carrito, factura proforma & jerarquía Socket / VSocket, compartida
 simulacion/       hilos y buzones: cliente, intermediario, bodegas
 almacenamiento/   sistema de archivos de la cafetería
 packettracer/     switch 2960 de la isla 4 y sus capturas
