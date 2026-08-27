@@ -416,7 +416,7 @@ void pruebaFindProd(const std::string& nombreProducto) {
  */
 void pruebaErrComm() {
     const char* hostPruebaFalla = "127.0.0.1"; //loopback local, para error rapido y sin depender de la red
-    std::cout << "\n[Cliente -> Servidor] RE_CAT Isla4 (falla de red)\n";
+    std::cout << "\n[Cliente -> Servidor] RE_CAT Isla4 (error de red)\n";
     VSocket* client = nullptr;
     try {
         client = new Socket('s'); //socket TCP plano normal
@@ -429,6 +429,72 @@ void pruebaErrComm() {
         delete client;
     }
 }
+
+
+/**
+ * pruebaAgregar - finds producto en el catalogo  y lo
+ * agrega al carrito con la cantidad indicada, prioriza coincidencia
+ * exacta de nombre; si no hay, usa la primera coincidencia parcial
+ */
+void pruebaAdd(const std::string& args) {
+    size_t espacio = args.find_last_of(' '); //la cantidad va al final - separada por espacio
+    if (espacio == std::string::npos || espacio == 0) {
+        std::cout << "[Cliente] Uso: AGREGAR <nombre_producto> <cantidad>\n";
+        return;
+    }
+    std::string nombre = args.substr(0, espacio); //todo antes del ultimo espacio es el nombre
+    std::string cantidadStr = args.substr(espacio + 1); //lo ultimo es la cantidad
+ 
+    if (!esNum(cantidadStr)) {
+        std::cout << "[Cliente] Cantidad invalida: '" << cantidadStr << "'\n";
+        return;
+    }
+    int cantidad = std::stoi(cantidadStr);
+    if (cantidad <= 0) {
+        std::cout << "[Cliente] La cantidad debe ser mayor a 0\n";
+        return;
+    }
+ 
+    std::cout << "\n[Cliente -> Servidor] RE_PROD \"" << nombre
+              << "\" (para agregar " << cantidad << " al carrito)\n";
+ 
+    respuestaHTTP r = getHTTP(std::string(BASE_PATH) + "?" + PARAM_CAT + "="); //pedir todo el catalogo
+    if (!r.exito) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM Servidor RE_PROD\n";
+        return;
+    }
+    if (r.codigo != 200) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM_HTTP RE_PROD codigo=" << r.codigo << "\n";
+        return;
+    }
+ 
+    std::vector<Producto> todos = parseProd(r.cuerpoLimpio);
+    std::string buscado = aMinusculas(nombre);
+ 
+    //finds match exacto de nombre
+    for (auto& p : todos) {
+        if (aMinusculas(p.descripcion) == buscado) {
+            shoppingCart.push_back({p.descripcion, cantidad, p.precio});
+            std::cout << "[Servidor -> Cliente] PROD_ADDED " << cantidad << " x "
+                      << p.descripcion << " @ " << p.precio << "\n";
+            return;
+        }
+    }
+    //if not match exacto, toma primera coincidencia parcial
+    for (auto& p : todos) {
+        if (aMinusculas(p.descripcion).find(buscado) != std::string::npos) {
+            shoppingCart.push_back({p.descripcion, cantidad, p.precio});
+            std::cout << "[Servidor -> Cliente] PROD_ADDED " << cantidad << " x "
+                      << p.descripcion << " @ " << p.precio
+                      << " (coincidencia parcial de \"" << nombre << "\")\n";
+            return;
+        }
+    }
+ 
+    std::cout << "[Servidor -> Cliente] PROD_NOT_AVAIL \"" << nombre
+              << " no encontrado, no se agrego al carrito\"\n";
+}
+
 
 /**
  * pruebaFactura - prints factura con lo que haya en el carrito
@@ -460,16 +526,27 @@ void pruebaFactura() {
 int main() {
     std::cout << "---TicAmazon---" << std::endl;
     std::cout << "---Isla 4 en Funcionamiento---" << std::endl;
+    std::cout << "Comandos: <categoria> | PRODUCTO <nombre> | AGREGAR <nombre> <cantidad> "
+                 "| FACTURA | ERROR | salir\n";
+
 
     std::string linea; 
     while (std::cout << "\n> " && std::getline(std::cin, linea)) { 
         if (linea == "salir") break; 
-        if (linea == "FALLA") {
+        if (linea == "ERROR") {
             pruebaErrComm();
             continue; 
         }
         if (linea.rfind("PRODUCTO ", 0) == 0) { 
             pruebaFindProd(linea.substr(9)); 
+            continue;
+        }
+        if (linea.rfind("AGREGAR ", 0) == 0) {
+            pruebaAdd(linea.substr(8));
+            continue;
+        }
+        if (linea == "FACTURA") {
+            pruebaFactura();
             continue;
         }
         pruebaListCat(linea, /*addCarrito=*/false); 
