@@ -93,7 +93,8 @@ probar "tildes y espacios en la url" "Hogar y decoración"  "PROD_LIST_EMPT"
 probar "categoria inexistente"     "Cafeteria"             "PROD_LIST_EMPT"
 probar "producto que no existe"    "PRODUCTO xyz"          "PROD_NOT_AVAIL"
 probar "agregar producto que no existe" "AGREGAR xyz 1"    "PROD_NOT_AVAIL"
-probar "servidor no responde"      "FALLA"                 "ERR_COMM Servidor"
+probar "servidor no responde"      "ERROR"                 "ERR_COMM Servidor"
+probar "codigo HTTP distinto de 200" "RUTA /TicAmazon/noexiste.php" "ERR_HTTP codigo=404"
 
 echo
 printf "total %s, pasaron %s, fallaron %s\n" "$numero" "$pasaron" "$fallaron"
