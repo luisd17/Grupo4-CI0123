@@ -68,7 +68,7 @@ std::string urlEncode(const std::string& s) {
  * como el string literal 
  */
 std::string buildGET(const std::string& path) {
-    return "GET " + path + " HTTP/1.1\r\nhost: redes.ecci\r\n\r\n"; //linea GET + header host
+    return "GET " + path + " HTTP/1.1\r\nhost: redes.ecci\r\nConnection: close\r\n\r\n"; //Connection: close hace que el servidor cierre al terminar
 }
 
 
@@ -497,6 +497,24 @@ void pruebaAdd(const std::string& args) {
 
 
 /**
+ * pruebaRuta - pide una ruta cualquiera del servidor, sirve para provocar
+ * codigos HTTP distintos de 200 (404, 500) y ver que el cliente los maneja
+ */
+void pruebaRuta(const std::string& path) {
+    std::cout << "\n[Cliente -> Servidor] GET " << path << "\n";
+    respuestaHTTP r = getHTTP(path);
+    if (!r.exito) {
+        std::cout << "[Servidor -> Cliente] ERR_COMM Servidor GET\n";
+        return;
+    }
+    if (r.codigo != 200) {
+        std::cout << "[Servidor -> Cliente] ERR_HTTP codigo=" << r.codigo << "\n";
+        return;
+    }
+    std::cout << "[Servidor -> Cliente] OK codigo=" << r.codigo << "\n";
+}
+
+/**
  * pruebaFactura - prints factura con lo que haya en el carrito
  */
 void pruebaFactura() {
@@ -527,7 +545,7 @@ int main() {
     std::cout << "---TicAmazon---" << std::endl;
     std::cout << "---Isla 4 en Funcionamiento---" << std::endl;
     std::cout << "Comandos: <categoria> | PRODUCTO <nombre> | AGREGAR <nombre> <cantidad> "
-                 "| FACTURA | ERROR | salir\n";
+                 "| RUTA <path> | FACTURA | ERROR | salir\n";
 
 
     std::string linea; 
@@ -536,6 +554,10 @@ int main() {
         if (linea == "ERROR") {
             pruebaErrComm();
             continue; 
+        }
+        if (linea.rfind("RUTA ", 0) == 0) {
+            pruebaRuta(linea.substr(5));
+            continue;
         }
         if (linea.rfind("PRODUCTO ", 0) == 0) { 
             pruebaFindProd(linea.substr(9)); 
