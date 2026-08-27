@@ -40,6 +40,17 @@ Cliente HTTP que habla directo con el servidor real de bodega (SSL sobre `os.ecc
 | Pruebas | `pruebas.sh` | Casos de prueba automatizados, deja evidencia en `resultados.txt` |
 | Build | `makefile` | Compila `Client` con la jerarquía de sockets y enlaza OpenSSL (`-lssl -lcrypto`) |
 
+### `VSocket.h` / `VSocket.cc`
+
+Clase base abstracta de la jerarquía de sockets. Encapsula la creación, configuración y cierre del socket Unix (IPv4/IPv6, TCP/UDP), dejando a las subclases (Socket, SSLSocket) la responsabilidad de implementar cómo se leen y escriben los bytes.
+
+| Método | Llamada Unix |
+|--------|--------------|
+| `Init(tipo, ipv6)` | `socket` |
+| `TryToConnect(ip, puerto)` y `TryToConnect(host, servicio)` | `connect` / `getaddrinfo` |
+| `Close()` (y destructor) | `close` |
+                               
+
 ### `Socket.h` / `Socket.cc`
 
 Hereda de `VSocket` e implementa la conexión **en claro**. Su gemela es
