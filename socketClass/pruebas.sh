@@ -1,14 +1,9 @@
 #!/bin/bash
+# pruebas.sh - casos prueba cliente TicAmazon
+# Equipo 4
 #
-# pruebas.sh - Casos de prueba del cliente TicAmazon
-# CI-0123 Proyecto integrador - Grupo 2, Equipo 4
-#
-# Uso:  ./pruebas.sh
-# Deja el detalle de cada caso en resultados.txt
-#
-# Los casos van en dos grupos: primero las consultas que deben funcionar,
-# despues el manejo de errores, que es donde la asignacion pone el enfasis.
-
+# uso: ./pruebas.sh [-v]
+#deja el print en resultados.txt
 
 CLIENTE=./Client
 SALIDA=resultados.txt
@@ -17,143 +12,96 @@ numero=0
 pasaron=0
 fallaron=0
 
-# -v / --detalle : muestra tambien los productos en pantalla.
-# Sin la bandera solo se ve el intercambio; el detalle queda en resultados.txt
 detallado=0
-if [ "$1" = "-v" ] || [ "$1" = "--detalle" ]; then
-    detallado=1
-fi
+[ "$1" = "-v" ] && detallado=1
 
 if [ ! -x "$CLIENTE" ]; then
-    echo "No se encuentra $CLIENTE. Compile primero:"
-    echo "  g++ -std=c++17 -o Client Client.cc Socket.cc VSocket.cc SSLSocket.cc -lssl -lcrypto"
+    echo "no se encuentra $CLIENTE, compile primero con make"
     exit 1
 fi
 
-
-
-
-
-
-# ----- encabezado del archivo de evidencia -----
 {
-    echo "################################################################"
-    echo "  CASOS DE PRUEBA - CLIENTE TICAMAZON"
-    echo "  CI-0123 Proyecto integrador - Grupo 2, Equipo 4"
-    echo "  Servidor: os.ecci.ucr.ac.cr        Fecha: $( date '+%Y-%m-%d %H:%M' )"
-    echo "################################################################"
+    echo "casos de prueba - cliente TicAmazon - equipo 4"
+    echo "servidor: os.ecci.ucr.ac.cr  -  $(date '+%Y-%m-%d %H:%M')"
     echo
 } > "$SALIDA"
 
-
-
-
-
-# grupo <titulo>   -> separa los casos por tipo, en pantalla y en el archivo
+# separa los casos por grupo, en pantalla y en el archivo
 grupo() {
     echo
-    echo "  $1"
-    echo "  ------------------------------------------------------------------"
-    printf "   %-2s  %-7s %-32s %s\n" "#" "" "CASO" "ENTRADA"
+    echo "-- $1 --"
     {
         echo
-        echo "=================================================================="
-        echo "  $1"
-        echo "=================================================================="
+        echo "== $1 =="
         echo
     } >> "$SALIDA"
 }
 
-
-# probar <descripcion> <entrada> <esperado>
+# probar <desc> <entrada> <esperado>
+# entrada puede traer varias lineas si se manda con $'linea1\nlinea2'
 probar() {
-
-
     desc="$1"; entrada="$2"; esperado="$3"
     numero=$(( numero + 1 ))
 
     salida=$( printf '%s\nsalir\n' "$entrada" | $CLIENTE 2>/dev/null )
-
-    # Se recorta el banner de arranque y el prompt: en la evidencia solo
-    # interesa el intercambio, desde la peticion en adelante.
-    limpia=$( echo "$salida" | sed -n '/\[Cliente/,$p' | sed 's/^> *//' | grep -v '^=== Fin ===$' )
+    limpia=$( echo "$salida" | sed -n '/\[Cliente/,$p' | sed 's/^> *//' | grep -v '^---Fin de pruebas---$' )
 
     if echo "$salida" | grep -q "$esperado"; then
-        veredicto="PASA"
+        veredicto="ok"
         pasaron=$(( pasaron + 1 ))
     else
         veredicto="FALLA"
         fallaron=$(( fallaron + 1 ))
     fi
 
+    printf "%2s %-6s %-28s %s\n" "$numero" "$veredicto" "$desc" "$entrada"
 
-
-
-    printf "   %-2s  %-7s %-32s %s\n" "$numero" "$veredicto" "$desc" "$entrada"
-
-
-    # Se muestra lo que realmente respondio el cliente, no solo el veredicto.
-    # Sin -v se filtran las lineas de producto (empiezan con "  - ").
     if [ "$detallado" -eq 1 ]; then
-        echo "$limpia" | sed 's/^/          /'
+        echo "$limpia" | sed 's/^/     /'
     else
-        echo "$limpia" | grep -E '^\[|^  \(' | sed 's/^/          /'
+        echo "$limpia" | grep -E '^\[|^  \(' | sed 's/^/     /'
     fi
-    echo
 
     {
-        echo "------------------------------------------------------------------"
-        echo " CASO $numero - $desc"
-        echo "------------------------------------------------------------------"
-        echo "   Entrada  : $entrada"
-        echo "   Esperado : la respuesta contiene \"$esperado\""
-        echo "   Veredicto: $veredicto"
-        echo
-        echo "   Salida del cliente:"
-        echo "$limpia" | sed 's/^/      /'
+        echo "caso $numero - $desc"
+        echo "entrada : $entrada"
+        echo "esperado: contiene \"$esperado\""
+        echo "veredicto: $veredicto"
+        echo "salida:"
+        echo "$limpia" | sed 's/^/    /'
         echo
     } >> "$SALIDA"
 }
 
+echo "pruebas cliente TicAmazon - equipo 4"
 
+grupo "pruebas correctas"
+probar "categoria del equipo"      "Isla 4"                "PROD_LIST [0-9]"
+probar "categoria con productos"   "Alimentos y bebidas"   "PROD_LIST [0-9]"
+probar "respuesta grande"          "Salud y belleza"       "PROD_LIST [0-9]"
+probar "conexion por SSL"          "Isla 4"                "SSL/HTTPS"
+probar "buscar producto, varios matches" "PRODUCTO manga"  "coincidencia(s)"
 
+grupo "carrito y factura"
+probar "agregar al carrito"        "AGREGAR manga 2"       "PROD_ADDED"
+probar "agregar y ver factura"     $'AGREGAR manga 2\nFACTURA' "TOTAL"
+probar "factura sin nada en el carrito" "FACTURA"           "sin productos"
 
+grupo "manejo de errores"
+probar "categoria valida pero vacia" "Maquinaria"          "PROD_LIST_EMPT"
+probar "tildes y espacios en la url" "Hogar y decoración"  "PROD_LIST_EMPT"
+probar "categoria inexistente"     "Cafeteria"             "PROD_LIST_EMPT"
+probar "producto que no existe"    "PRODUCTO xyz"          "PROD_NOT_AVAIL"
+probar "agregar producto que no existe" "AGREGAR xyz 1"    "PROD_NOT_AVAIL"
+probar "servidor no responde"      "FALLA"                 "ERR_COMM Servidor"
 
-# ==================================================================
-echo "=================================================================="
-echo "  Casos de prueba - Cliente TicAmazon - Equipo 4"
-echo "=================================================================="
-
-
-grupo "CONSULTAS CORRECTAS"
-probar "Categoria del equipo"        "Isla 4"                    "PROD_LIST [0-9]"
-probar "Categoria con productos"     "Alimentos y bebidas"       "PROD_LIST [0-9]"
-probar "Respuesta grande, 14 items"  "Salud y belleza"           "PROD_LIST [0-9]"
-probar "Conexion cifrada con SSL"    "Isla 4"                    "SSL/HTTPS"
-
-grupo "MANEJO DE ERRORES"
-probar "Categoria valida pero vacia" "Maquinaria"                "PROD_LIST_EMPT"
-probar "Tildes y espacios en la URL" "Hogar y decoración"        "PROD_LIST_EMPT"
-probar "Categoria inexistente"       "Cafeteria"                 "PROD_LIST_EMPT"
-probar "Producto que no existe"      "PRODUCTO xyz"              "PROD_NOT_AVAIL"
-probar "Servidor no responde"        "FALLA"                     "ERR_COMM Servidor"
-
-# ----- resumen -----
 echo
-echo "=================================================================="
-printf "   Total: %s      Pasaron: %s      Fallaron: %s\n" "$numero" "$pasaron" "$fallaron"
-echo "   Detalle de cada caso en: $SALIDA"
-echo "=================================================================="
+printf "total %s, pasaron %s, fallaron %s\n" "$numero" "$pasaron" "$fallaron"
+echo "detalle en $SALIDA"
 
 {
     echo
-    echo "=================================================================="
-    echo "  RESUMEN"
-    echo "=================================================================="
-    echo "   Total de casos : $numero"
-    echo "   Pasaron        : $pasaron"
-    echo "   Fallaron       : $fallaron"
-    echo
+    echo "resumen: total $numero, pasaron $pasaron, fallaron $fallaron"
 } >> "$SALIDA"
 
 [ "$fallaron" -eq 0 ]
