@@ -57,6 +57,24 @@ que dependen de cómo se mueven los bytes:
 Como el cliente usa un puntero `VSocket*`, puede sostener un `Socket` o un
 `SSLSocket` sin cambiar nada más del código.
 
+### `SSLSocket.h` / `SSLSocket.cc`
+
+También hereda de `VSocket`, pero envuelve la conexión en TLS con OpenSSL.
+Reutiliza `TryToConnect` de la base para abrir el socket normal, y le
+monta el SSL antes de dejarlo listo para usar.
+
+| Método | Qué hace |
+|---|---|
+| `Connect(host, puerto)` y `Connect(host, servicio)` | `TryToConnect` + `SSL_connect` — primero conecta el socket, luego negocia TLS |
+| `Read(buffer, n)` | `SSL_read` sobre el canal cifrado |
+| `Write(buffer, n)` y `Write(texto)` | `SSL_write` sobre el canal cifrado |
+| `ShowCerts()` | Imprime el certificado del servidor (subject/issuer) |
+| `GetCipher()` | Devuelve el cipher suite negociado en el handshake |
+
+Al igual que `Socket`, expone la misma interfaz de `VSocket*`, así que el
+cliente la usa sin saber si por debajo hay un socket en claro o cifrado,
+solo cambia qué clase se instancia (`new Socket(...)` vs `new SSLSocket()`).
+
 ### Cómo compilar y correr (`socketClass/`)
 Requiere OpenSSL (`libssl-dev`) instalado.
 ```bash
