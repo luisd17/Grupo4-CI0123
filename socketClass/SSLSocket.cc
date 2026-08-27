@@ -72,7 +72,6 @@ SSLSocket::SSLSocket( int id ) {
    this->sockId = id;
    this->Context = nullptr;
    this->BIO = nullptr;
-   //this->Init('s', false);
    this->InitSSL(false);
    SSL *ssl = (SSL *) this->BIO;
    SSL_set_fd(ssl, this->sockId);
@@ -240,6 +239,11 @@ size_t SSLSocket::Read( void * buffer, size_t size ) {
 
    if (st <= 0) {
       int err = SSL_get_error(ssl, st);
+
+      if (err == SSL_ERROR_ZERO_RETURN) {
+         return 0;
+      }
+
       fprintf(stderr, "SSL_read error code %d\n", err);
       throw std::runtime_error("SSLSocket::Read(): SSL_read failed");
    }
