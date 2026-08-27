@@ -95,6 +95,14 @@ make
 ```
 Comandos disponibles una vez corriendo: `<categoria>` (listado), `PRODUCTO <nombre>` (búsqueda), `AGREGAR <nombre> <cantidad>` (carrito), `FACTURA`, `FALLA` (simula error de comunicación), `salir`. Los casos de prueba automatizados corren con `./pruebas.sh` (o `make test`).
 
+## FileSystem (`Almacenamiento/`)
+
+Diseño del sistema de archivos propio del equipo para el negocio de la cafetería (`cafeteria.img`): asignación indexada de 256 bloques de 256 bytes, con superbloque, mapa de bits y directorio de categorías, organizados en 5 categorías de 10 productos fijos cada una. Documenta la estructura de bloques, el registro de producto de 32 bytes y el catálogo completo con precios y stock. Es el formato de disco que leen y escriben las bodegas del proyecto; el intermediario nunca lo abre directamente, solo enruta las peticiones según la tabla de categorías que cada bodega le reporta al arrancar.
+
+| Archivo | Qué hace |
+|---|---|
+| `Plan_Filesystem_Cafeteria.pdf` | Diseño de `cafeteria.img`: layout de bloques, formato del directorio de categorías, registro de producto y catálogo de los 50 productos |
+
 ## Protocolo (`docs/`)
 Diseño del protocolo propio del equipo para la comunicación Cliente - Intermediario - Servidor: formato de mensaje, tabla de campos con sus tamaños y regex de validación, y los flujos de cada operación (listado de categoría, detalle de producto, agregar al carrito, factura proforma, y los tres tipos de error: formato, tamaño y comunicación). Es el protocolo que implementa `simulacion/` con hilos y buzón, el cliente HTTP de `socketClass/` no lo envía por la red exactamente, pero reutiliza el mismo vocabulario en los rótulos de log para que ambos se lean igual.
 
