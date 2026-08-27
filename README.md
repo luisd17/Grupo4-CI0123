@@ -40,7 +40,24 @@ Cliente HTTP que habla directo con el servidor real de bodega (SSL sobre `os.ecc
 | Pruebas | `pruebas.sh` | Casos de prueba automatizados, deja evidencia en `resultados.txt` |
 | Build | `makefile` | Compila `Client` con la jerarquía de sockets y enlaza OpenSSL (`-lssl -lcrypto`) |
 
-### Cómo compilar y correr
+### `Socket.h` / `Socket.cc`
+
+Hereda de `VSocket` e implementa la conexión **en claro**. Su gemela es
+`SSLSocket`, que hace lo mismo pero cifrado.
+
+`VSocket` ya crea el socket y lo conecta; `Socket` solo completa los métodos
+que dependen de cómo se mueven los bytes:
+
+| Método | Llamada Unix |
+|---|---|
+| `Connect(host, puerto)` y `Connect(host, servicio)` | `connect` |
+| `Read(buffer, n)` | `read` — devuelve 0 cuando el servidor cierra |
+| `Write(buffer, n)` y `Write(texto)` | `write` |
+
+Como el cliente usa un puntero `VSocket*`, puede sostener un `Socket` o un
+`SSLSocket` sin cambiar nada más del código.
+
+### Cómo compilar y correr (`socketClass/`)
 Requiere OpenSSL (`libssl-dev`) instalado.
 ```bash
 cd socketClass
@@ -56,6 +73,8 @@ Diseño del protocolo propio del equipo para la comunicación Cliente - Intermed
 | Archivo | Qué hace |
 |---|---|
 | `Protocolo.pdf` | Formato de mensaje, campos, regex de validación y los tipos de mensaje del protocolo |
+
+
 
 ## Simulación (`simulacion/`)
 
