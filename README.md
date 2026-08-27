@@ -18,14 +18,48 @@ PROYECTO INTEGRADOR DE SISTEMAS OPERATIVOS Y REDES DE COMUNICACIÓN DE DATOS
 
 ## Estructura
 
+| Carpeta | Contenido |
+|---|---|
+| `socketClass/` | Cliente HTTP: categorías, carrito, factura proforma & jerarquía Socket / VSocket, compartida |
+| `simulacion/` | Hilos y buzón: cliente, intermediario, bodega |
+| `almacenamiento/` | File System de la cafetería |
+| `packettracer/` | Switch 2960 de la isla 4 y sus capturas |
+| `docs/` | Diseño, protocolo, casos de prueba |
+| `entrega/` | Documento de entrega y presentación |
+
+## Simulación (`simulacion/`)
+
+Programa con hilos que simula la interacción entre el intermediario y la bodega usando el protocolo propio del equipo, sin sockets ni red. Tres hilos (`Cliente`, `Intermediario`, `Bodega`) se comunican a través de un único `Buzon` (cola de mensajes System V, `msgget`/`msgsnd`/`msgrcv`), usando el campo `mtype` como "canal" para saber quién le habla a quién. El programa despliega en terminal un rótulo por cada mensaje intercambiado (`[Origen -> Destino] mensaje  explicación`), cubriendo los casos del protocolo: listado de categoría, categoría sin formato válido, categoría que la bodega no atiende, detalle de producto, producto no encontrado, y falla de comunicación (`ERR_COMM`).
+
+
+**Archivos:**
+
+| Capa | Archivo | Qué hace |
+|---|---|---|
+| Base (IPC y protocolo) | `Buzon.h` / `Buzon.cc` | Cola de mensajes System V (provista por el profesor, completada por el equipo) |
+| | `protocolo.h` | IDs de componentes, `canal()`, `CANAL_REGISTRO`, struct `Producto` |
+| | `validaciones.h` / `validaciones.cc` | Validación de campos según las regex del protocolo |
+| | `Bitacora.h` / `Bitacora.cc` | Impresión de los rótulos de interacción |
+| Componentes | `Bodega.h` / `Bodega.cc` | Servidor de productos |
+| | `Intermediario.h` / `Intermediario.cc` | Registro de la bodega y manejo de peticiones del cliente |
+| | `Cliente.h` / `Cliente.cc` | Guion de pruebas de los casos del protocolo |
+| Punto de entrada | `simulacion.cc` | `main()`: arma los objetos y lanza los hilos |
+| | `Makefile` | Compila todos los `.cc` de la carpeta |
+
+### Cómo compilar y correr
+
+Requiere Linux 
+
+```bash
+cd simulacion
+make
+./simulacion
 ```
-socketClass/      cliente HTTP: categorías, carrito, factura proforma & jerarquía Socket / VSocket, compartida
-simulacion/       hilos y buzones: cliente, intermediario, bodegas
-almacenamiento/   sistema de archivos de la cafetería
-packettracer/     switch 2960 de la isla 4 y sus capturas
-docs/             diseño, protocolo, casos de prueba, figura ASCII
-entrega/          documento de entrega y presentación
-```
+
+`make clean` borra el ejecutable y cualquier cola de mensajes que haya quedado huérfana en el kernel si el programa se interrumpió a la mitad (`Ctrl+C`) antes de poder liberarla.
+
+
+
 
 ## Fechas
 
