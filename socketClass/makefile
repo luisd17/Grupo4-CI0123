@@ -1,9 +1,8 @@
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -I../comun
+CXXFLAGS = -std=c++17 -Wall
 LDFLAGS = -lssl -lcrypto
 
-COMUN = ../comun
-SRCS = Client.cc $(COMUN)/Socket.cc $(COMUN)/VSocket.cc $(COMUN)/SSLSocket.cc
+SRCS = Client.cc Socket.cc VSocket.cc SSLSocket.cc
 OBJS = $(SRCS:.cc=.o)
 TARGET = Client
 
@@ -19,6 +18,6 @@ test: $(TARGET)
 	./pruebas.sh
 
 clean:
-	rm -f $(TARGET) $(OBJS) $(COMUN)/*.o resultados.txt
+	rm -f $(TARGET) $(OBJS) resultados.txt
 
 .PHONY: all clean test
