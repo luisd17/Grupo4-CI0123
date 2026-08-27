@@ -27,6 +27,25 @@ PROYECTO INTEGRADOR DE SISTEMAS OPERATIVOS Y REDES DE COMUNICACIÓN DE DATOS
 | `docs/` | Protocolo, casos de prueba |
 | `entrega/` | Documento de entrega y presentación |
 
+## Cliente (`socketClass/`)
+
+### `Socket.h` / `Socket.cc`
+
+Hereda de `VSocket` e implementa la conexión **en claro**. Su gemela es
+`SSLSocket`, que hace lo mismo pero cifrado.
+
+`VSocket` ya crea el socket y lo conecta; `Socket` solo completa los métodos
+que dependen de cómo se mueven los bytes:
+
+| Método | Llamada Unix |
+|---|---|
+| `Connect(host, puerto)` y `Connect(host, servicio)` | `connect` |
+| `Read(buffer, n)` | `read` — devuelve 0 cuando el servidor cierra |
+| `Write(buffer, n)` y `Write(texto)` | `write` |
+
+Como el cliente usa un puntero `VSocket*`, puede sostener un `Socket` o un
+`SSLSocket` sin cambiar nada más del código.
+
 ## Simulación (`simulacion/`)
 
 Programa con hilos que simula la interacción entre el intermediario y la bodega usando el protocolo propio del equipo, sin sockets ni red. Tres hilos (`Cliente`, `Intermediario`, `Bodega`) se comunican a través de un único `Buzon` (cola de mensajes System V, `msgget`/`msgsnd`/`msgrcv`), usando el campo `mtype` como "canal" para saber quién le habla a quién. El programa despliega en terminal un rótulo por cada mensaje intercambiado (`[Origen -> Destino] mensaje  explicación`), cubriendo los casos del protocolo: listado de categoría, categoría sin formato válido, categoría que la bodega no atiende, detalle de producto, producto no encontrado, y falla de comunicación (`ERR_COMM`).
