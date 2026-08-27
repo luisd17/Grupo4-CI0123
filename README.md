@@ -8,23 +8,23 @@ PROYECTO INTEGRADOR DE SISTEMAS OPERATIVOS Y REDES DE COMUNICACIÓN DE DATOS
 
 | Rubro | % | Carpeta |
 |---|---|---|
-| Elaboración del cliente con jerarquía de clases provista | 50 | `cliente/` y `comun/` |
-| Producto propio, su listado y casos de prueba | 5 | `docs/` |
+| Elaboración del cliente con jerarquía de clases provista | 50 | `socketClass` |
+| Producto propio, su listado y casos de prueba | 5 | `docs/` y `socketClass/`|
 | Diseño lógico Packet Tracer del switch | 5 | `packettracer/` |
-| Propuesta de modelo de almacenamiento | 10 | `docs/` y `almacenamiento/` |
-| Protocolo propio y registro de eventos en bitácoras | 10 | `docs/` |
+| Propuesta de modelo de almacenamiento | 10 | `almacenamiento/` |
+| Protocolo propio y registro de eventos en bitácoras | 10 | `docs/`|
 | Simulación de componentes del sistema | 20 | `simulacion/` |
-| Utilización de SSL | 5 | `cliente/` |
+| Utilización de SSL | 5 | `socketClass/` |
 
 ## Estructura
 
 | Carpeta | Contenido |
 |---|---|
-| `socketClass/` | Cliente HTTP: categorías, carrito, factura proforma & jerarquía Socket / VSocket, compartida |
+| `socketClass/` | Cliente HTTP: categorías, limpieza HTML, factura proforma & jerarquía Socket / VSocket / SSL & Script casos prueba|
 | `simulacion/` | Hilos y buzón: cliente, intermediario, bodega |
 | `almacenamiento/` | File System de la cafetería |
 | `packettracer/` | Switch 2960 de la isla 4 y sus capturas |
-| `docs/` | Diseño, protocolo, casos de prueba |
+| `docs/` | Protocolo, casos de prueba |
 | `entrega/` | Documento de entrega y presentación |
 
 ## Simulación (`simulacion/`)
