@@ -79,15 +79,16 @@ VSocket::~VSocket() {
   *
  **/
 void VSocket::Close(){
+   if ( -1 == this->sockId ) return;  
    int st = -1;
 
    st = close( this->sockId );
+   this->sockId = -1;
+
    if ( -1 == st ) {
       throw std::runtime_error( "VSocket::Close()" );
    }
-
 }
-
 
 /**
   * TryToConnect method
