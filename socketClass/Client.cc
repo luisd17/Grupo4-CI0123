@@ -550,24 +550,27 @@ int main() {
 
     std::string linea; 
     while (std::cout << "\n> " && std::getline(std::cin, linea)) { 
-        if (linea == "salir") break; 
-        if (linea == "ERROR") {
+
+        std::string comando = aMinusculas(linea); // solo para reconocer el comando, sin tocar 'linea'
+
+        if (comando == "salir") break; 
+        if (comando == "error") {
             pruebaErrComm();
             continue; 
         }
-        if (linea.rfind("RUTA ", 0) == 0) {
+        if (comando.rfind("ruta ", 0) == 0) {
             pruebaRuta(linea.substr(5));
             continue;
         }
-        if (linea.rfind("PRODUCTO ", 0) == 0) { 
+        if (comando.rfind("producto ", 0) == 0) { 
             pruebaFindProd(linea.substr(9)); 
             continue;
         }
-        if (linea.rfind("AGREGAR ", 0) == 0) {
+        if (comando.rfind("agregar ", 0) == 0) {
             pruebaAdd(linea.substr(8));
             continue;
         }
-        if (linea == "FACTURA") {
+        if (comando == "factura") {
             pruebaFactura();
             continue;
         }
