@@ -23,8 +23,8 @@ private:
     std::set<std::string> categoriasAtendidas_;  // categorías que sabemos que existen
 
     void registrarBodega();
-    void manejarReCat( const std::string & categoria );
-    void manejarReProd( const std::string & nombre );
+    void manejarRequestCategories();
+    void manejarRequestProducts( const std::string & categoria );
 };
 
 #endif
