@@ -25,8 +25,8 @@ private:
     std::vector<Producto> productos_;
 
     void anunciarse();
-    void atenderListProd( const std::string & categoria );
-    void atenderFindProd( const std::string & nombre );
+    void manejarRequestCategories();
+    void manejarRequestProducts( const std::string & categoria );
 };
 
 #endif
