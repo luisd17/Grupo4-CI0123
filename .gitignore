@@ -2,10 +2,14 @@
 *.o
 *.out
 *.dSYM/
-cliente/cliente
-simulacion/simulacion
-almacenamiento/crear-disco
-almacenamiento/listar
+Etapa1/cliente/cliente
+Etapa1/simulacion/simulacion
+Etapa1/almacenamiento/crear-disco
+Etapa1/almacenamiento/listar
+Etapa2/cliente/cliente
+Etapa2/simulacion/simulacion
+Etapa2/almacenamiento/crear-disco
+Etapa2/almacenamiento/listar
 
 # discos generados (si entregan uno de ejemplo, quítenlo de aquí)
 *.img
