@@ -27,6 +27,7 @@ private:
     void anunciarse();
     void manejarRequestCategories();
     void manejarRequestProducts( const std::string & categoria );
+    void manejarReserveStock( const std::string & producto, const std::string & cantidadTexto );
 };
 
 #endif

@@ -37,7 +37,21 @@ void Cliente::ejecutar() {
         // formato valido, pero ninguna bodega atiende esta categoria
         armarMensaje( cli, intermed, REQUEST_PRODUCTS, { "Licores" } ),
         // caso normal: categoria que si atiende la bodega
-        armarMensaje( cli, intermed, REQUEST_PRODUCTS, { "Caramelos" } )
+        armarMensaje( cli, intermed, REQUEST_PRODUCTS, { "Caramelos" } ),
+        //caso en el que el carrito esta vacio
+        armarMensaje( cli, intermed, REQUEST_FACTURA ),                    
+        //ERR_FORMAT
+        armarMensaje( cli, intermed, ADD_TO_CART, { "torta#3", "2" } ),    
+        //caso correcto
+        armarMensaje( cli, intermed, ADD_TO_CART, { "menta", "2" } ),
+        //caso correcto
+        armarMensaje( cli, intermed, ADD_TO_CART, { "fresa", "500" } ),
+        //ERR_COMM
+        armarMensaje( cli, intermed, ADD_TO_CART, { "silenciar", "1" } ),  
+        //Factura final
+        armarMensaje( cli, intermed, REQUEST_FACTURA )                    
+        
+
     };
 
     for ( const auto & peticion : peticiones ) {

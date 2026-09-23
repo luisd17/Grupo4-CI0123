@@ -1,4 +1,5 @@
 #include <sstream>
+#include <iomanip>
 
 #include "Intermediario.h"
 #include "Bitacora.h"
@@ -91,6 +92,85 @@ void Intermediario::manejarRequestProducts( const std::string & categoria ) {
     }
 }
 
+void Intermediario::manejarAddToCart( const std::string & producto, const std::string & cantidadTexto ) {
+    if ( !validarProducto( producto ) ) {
+        std::string err = armarMensaje( idTextoIntermediario(), idTextoCliente(), ERR_FORMAT,
+                                         { std::to_string( ADD_TO_CART ), "producto", producto } );
+        buzon_.Enviar( err.c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, err, "producto no cumple regex" );
+        return;
+    }
+    if ( !validarCount( cantidadTexto ) ) {
+        std::string err = armarMensaje( idTextoIntermediario(), idTextoCliente(), ERR_FORMAT,
+                                         { std::to_string( ADD_TO_CART ), "cantidad", cantidadTexto } );
+        buzon_.Enviar( err.c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, err, "cantidad no cumple regex" );
+        return;
+    }
+
+    std::string fwd = armarMensaje( idTextoIntermediario(), idTextoBodega(), RESERVE_STOCK, { producto, cantidadTexto } );
+    buzon_.Enviar( fwd.c_str(), canal( ID_INTERMEDIARIO, idBodega_ ) );
+    rotular( ID_INTERMEDIARIO, idBodega_, fwd, "reservando en " + nombreBodega_ );
+
+    struct { long mtype; char texto[ TAM_MAX_MENSAJE ]; } resp;
+    int intentos = 2;
+    int st = buzon_.RecibirConEspera( &resp, sizeof( resp.texto ),
+                                       canal( idBodega_, ID_INTERMEDIARIO ), intentos, 300 );
+
+    if ( st == -1 ) {
+        std::string err = armarMensaje( idTextoIntermediario(), idTextoCliente(), ERR_COMM,
+                                         { idTextoBodega(), std::to_string( RESERVE_STOCK ), std::to_string( intentos ) } );
+        buzon_.Enviar( err.c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, err, nombreBodega_ + " no respondio" );
+        return;
+    }
+
+    std::string respuesta( resp.texto );
+    MensajeProtocolo msgResp = parsearMensaje( respuesta );
+
+    if ( msgResp.tipoMensaje == RESERVED && msgResp.campos.size() >= 3 ) {
+        const std::string & nombreProd = msgResp.campos[ 0 ];
+        double precio = std::stod( msgResp.campos[ 1 ] );
+        int cantidadReservada = std::stoi( msgResp.campos[ 2 ] );
+
+        if ( cantidadReservada > 0 ) {
+            carrito_.push_back( { nombreProd, precio, cantidadReservada } );
+        }
+
+        std::string salida = armarMensaje( idTextoIntermediario(), idTextoCliente(), CART_UPDATED, msgResp.campos );
+        buzon_.Enviar( salida.c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, salida, "carrito actualizado" );
+    }
+}
+
+void Intermediario::manejarRequestFactura() {
+    if ( carrito_.empty() ) {
+        std::string vacio = armarMensaje( idTextoIntermediario(), idTextoCliente(), CART_EMPTY, { "El carrito esta vacio" } );
+        buzon_.Enviar( vacio.c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+        rotular( ID_INTERMEDIARIO, ID_CLIENTE, vacio, "carrito vacio" );
+        return;
+    }
+
+    std::ostringstream detalle;
+    double total = 0.0;
+    for ( const auto & item : carrito_ ) {
+        double subtotal = item.precio * item.cantidad;
+        total += subtotal;
+        detalle << item.nombre << "," << item.cantidad << ","
+                 << std::fixed << std::setprecision( 2 ) << subtotal << ";";
+    }
+    std::ostringstream totalTexto;
+    totalTexto << std::fixed << std::setprecision( 2 ) << total;
+
+    std::string factura = armarMensaje( idTextoIntermediario(), idTextoCliente(), FACTURA,
+                                          { detalle.str(), totalTexto.str() } );
+    buzon_.Enviar( factura.c_str(), canal( ID_INTERMEDIARIO, ID_CLIENTE ) );
+    rotular( ID_INTERMEDIARIO, ID_CLIENTE, factura, "factura emitida" );
+
+    carrito_.clear();
+}
+
+
 void Intermediario::ejecutar() {
     registrarBodega();
 
@@ -123,10 +203,16 @@ void Intermediario::ejecutar() {
                     manejarRequestProducts( mensaje.campos[ 0 ] );
                 }
                 break;
+            case ADD_TO_CART:
+                if ( mensaje.campos.size() >= 2 ) {
+                    manejarAddToCart( mensaje.campos[ 0 ], mensaje.campos[ 1 ] );
+                }
+                break;
+            case REQUEST_FACTURA:
+                manejarRequestFactura();
+                break;
             default:
-                // Tipo desconocido o mensaje mal formado. ADD_TO_CART y
-                // REQUEST_FACTURA se agregan cuando actualicemos Bodega.cc
-                // para que soporte RESERVE_STOCK.
+                
                 rotular( ID_CLIENTE, ID_INTERMEDIARIO, linea, "tipo de mensaje no reconocido (todavia)" );
                 break;
         }

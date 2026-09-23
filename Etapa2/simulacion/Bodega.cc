@@ -1,6 +1,6 @@
 #include <sstream>
 #include <algorithm>
-
+#include <iomanip>
 #include "Bodega.h"
 #include "Bitacora.h"
 
@@ -61,6 +61,34 @@ void Bodega::manejarRequestProducts( const std::string & categoria ) {
     rotular( miId_, ID_INTERMEDIARIO, resp, "listado de la categoria " + categoria );
 }
 
+void Bodega::manejarReserveStock( const std::string & producto, const std::string & cantidadTexto ) {
+    if ( producto == "silenciar" ) {
+        rotular( ID_INTERMEDIARIO, miId_, "RESERVE_STOCK " + producto,
+                 "(" + nombre_ + " no va a responder: simulando falla)" );
+        return;
+    }
+
+    int cantidadPedida = std::stoi( cantidadTexto );
+    auto it = std::find_if( productos_.begin(), productos_.end(),
+                             [ & ]( const Producto & p ) { return p.nombre == producto; } );
+
+    float precio = 0.0f;
+    int cantidadReservada = 0;
+    if ( it != productos_.end() ) {
+        precio = it->precio;
+        cantidadReservada = std::min( cantidadPedida, it->stock );
+        it->stock -= cantidadReservada;
+    }
+
+    std::ostringstream precioTexto;
+    precioTexto << std::fixed << std::setprecision( 2 ) << precio;
+
+    std::string resp = armarMensaje( idTexto( miId_ ), idTextoIntermediario(), RESERVED,
+                                      { producto, precioTexto.str(), std::to_string( cantidadReservada ) } );
+    buzon_.Enviar( resp.c_str(), canal( miId_, ID_INTERMEDIARIO ) );
+    rotular( miId_, ID_INTERMEDIARIO, resp, "reserva de stock" );
+}
+
 void Bodega::ejecutar() {
     anunciarse();
 
@@ -92,9 +120,15 @@ void Bodega::ejecutar() {
                     manejarRequestProducts( mensaje.campos[ 0 ] );
                 }
                 break;
+            // RESERVE_STOCK (50) se agrega cuando Intermediario mande
+            // ADD_TO_CART/RESERVE_STOCK.
+            case RESERVE_STOCK:
+                if ( mensaje.campos.size() >= 2 ) {
+                    manejarReserveStock( mensaje.campos[ 0 ], mensaje.campos[ 1 ] );
+                }
+                break;
             default:
-                // RESERVE_STOCK (50) se agrega cuando Intermediario mande
-                // ADD_TO_CART/RESERVE_STOCK.
+                
                 rotular( ID_INTERMEDIARIO, miId_, linea, "tipo de mensaje no reconocido (todavia)" );
                 break;
         }
