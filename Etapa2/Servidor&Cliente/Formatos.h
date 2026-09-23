@@ -81,7 +81,7 @@ struct BloqueIndice {
 };
 
 // registro de producto, 64 bytes (nombre ampliado a 50+ caracteres para
-// coincidir con el limite real del protocolo)
+// coincidir con el limite real del protocolo)gu
 struct RegistroProducto {
     char nombre[56];
     uint16_t cantidad;
