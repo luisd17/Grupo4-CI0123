@@ -5,7 +5,7 @@
 Bodega::Bodega(Filesystem& fs, uint16_t bloqueDirCategorias)
     : fs_(fs), bloqueDirCategorias_(bloqueDirCategorias) {}
 
-bool Bodega::ubicarCasillaCategoria(const std::string& id, int& bloqueOut, int& posOut) {
+bool Bodega::ubicarCasillaCategoria(const std::string& nombreBuscado, int& bloqueOut, int& posOut) {
     int bloqueActual = bloqueDirCategorias_;
     while (bloqueActual != BLOQUE_NULO) {
         BloqueDirCategorias dir;
@@ -13,7 +13,7 @@ bool Bodega::ubicarCasillaCategoria(const std::string& id, int& bloqueOut, int& 
 
         for (int i = 0; i < CASILLAS_POR_BLOQUE_DIR; i++) {
             if (dir.casillas[i].estado == 1 &&
-                id == std::string(dir.casillas[i].id, strnlen(dir.casillas[i].id, sizeof(dir.casillas[i].id)))) {
+                nombreBuscado == std::string(dir.casillas[i].nombre, strnlen(dir.casillas[i].nombre, sizeof(dir.casillas[i].nombre)))) {
                 bloqueOut = bloqueActual;
                 posOut = i;
                 return true;
@@ -194,4 +194,35 @@ std::vector<RegistroProducto> Bodega::listarProductos(const std::string& idCateg
         }
     }
     return productos;
+}
+
+bool Bodega::ajustarCantidad(const std::string& idCategoria, const std::string& nombreProducto, int delta) {
+    std::lock_guard<std::mutex> lock(fs_.mutex());
+
+    int bloqueCasilla, posCasilla;
+    if (!ubicarCasillaCategoria(idCategoria, bloqueCasilla, posCasilla)) return false;
+
+    BloqueDirCategorias dirCat;
+    fs_.leerBloque(bloqueCasilla, &dirCat);
+    DirCategoria categoria = dirCat.casillas[posCasilla];
+
+    BloqueIndice indice;
+    fs_.leerBloque(categoria.bloqueIndice, &indice);
+
+    for (int b = 0; b < indice.cantidadBloques; b++) {
+        RegistroProducto bloqueDatos[PRODUCTOS_POR_BLOQUE];
+        fs_.leerBloque(indice.bloquesDatos[b], bloqueDatos);
+        for (int p = 0; p < PRODUCTOS_POR_BLOQUE; p++) {
+            if (bloqueDatos[p].estado != 1) continue;
+            std::string nombre(bloqueDatos[p].nombre, strnlen(bloqueDatos[p].nombre, sizeof(bloqueDatos[p].nombre)));
+            if (nombre != nombreProducto) continue;
+
+            int nueva = (int)bloqueDatos[p].cantidad + delta;
+            if (nueva < 0) return false; // no hay suficiente para restar esto
+            bloqueDatos[p].cantidad = (uint16_t)nueva;
+            fs_.escribirBloque(indice.bloquesDatos[b], bloqueDatos);
+            return true;
+        }
+    }
+    return false;
 }
