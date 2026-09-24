@@ -8,12 +8,14 @@
 #include <cstring>
 #include <cstdio>
 
+// Inicializa el servidor cargando las bodegas y categorias disponibles.
 ServidorProductos::ServidorProductos(const std::string& archivo) : fs_(archivo) {
     for (auto& dirBodega : fs_.listarBodegas()) {
         std::string nombreBodega(dirBodega.nombre, strnlen(dirBodega.nombre, sizeof(dirBodega.nombre)));
         bodegas_.emplace_back(fs_, dirBodega.bloqueDirCategorias);
         size_t idx = bodegas_.size() - 1;
 
+        // Relaciona cada categoria con la bodega que la maneja.
         for (auto& dirCat : bodegas_[idx].listarCategorias()) {
             std::string nombreCategoria(dirCat.nombre, strnlen(dirCat.nombre, sizeof(dirCat.nombre)));
             categoriaAIndiceBodega_[nombreCategoria] = idx;
@@ -22,10 +24,12 @@ ServidorProductos::ServidorProductos(const std::string& archivo) : fs_(archivo) 
     }
 }
 
+// Verifica si el servidor maneja una categoria determinada.
 bool ServidorProductos::tieneCategoria(const std::string& categoria) const {
     return categoriaAIndiceBodega_.find(categoria) != categoriaAIndiceBodega_.end();
 }
 
+// Convierte un precio almacenado en centavos a un texto con dos decimales.
 static std::string formatearPrecio(uint32_t centavos) {
     char buf[16];
     snprintf(buf, sizeof(buf), "%.2f", centavos / 100.0);
@@ -37,6 +41,8 @@ std::string ServidorProductos::generarPaginaHTML() {
     std::lock_guard<std::mutex> lock(mtx_);
 
     std::ostringstream html;
+
+    // Construye la estructura inicial de la pagina HTML y sus estilos.
     html << "<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n"
          << "<meta charset=\"utf-8\">\n"
          << "<title>TicAmazon - Servidor de productos</title>\n"
@@ -52,21 +58,29 @@ std::string ServidorProductos::generarPaginaHTML() {
          << "</style>\n</head>\n<body>\n"
          << "<h1>Servidor de productos &mdash; " << MI_ID << "</h1>\n"
          << "<p>Categorias que maneja este servidor: ";
+
+    // Agrega a la pagina las categorias que maneja este servidor.
     for (size_t i = 0; i < categorias_.size(); ++i) {
         html << categorias_[i];
         if (i + 1 < categorias_.size()) html << ", ";
     }
     html << "</p>\n";
 
+    // Genera una seccion HTML para cada categoria.
     for (auto& categoria : categorias_) {
         html << "<h2>" << categoria << "</h2>\n";
         size_t idx = categoriaAIndiceBodega_[categoria];
         auto productos = bodegas_[idx].listarProductos(categoria);
+
+        // Indica cuando una categoria no tiene productos.
         if (productos.empty()) {
             html << "<p class=\"vacio\">(sin productos)</p>\n";
             continue;
         }
+
         html << "<table>\n<tr><th>Producto</th><th>Precio</th><th>Stock</th></tr>\n";
+
+        // Agrega cada producto a la tabla con su precio y stock.
         for (auto& p : productos) {
             std::string nombre(p.nombre, strnlen(p.nombre, sizeof(p.nombre)));
             char precioBuf[16];
@@ -77,6 +91,7 @@ std::string ServidorProductos::generarPaginaHTML() {
         html << "</table>\n";
     }
 
+    // Agrega el pie de pagina y devuelve todo el HTML generado.
     html << "<footer>Generado por " << MI_ID
          << " &mdash; Isla 4 :)</footer>\n</body>\n</html>\n";
     return html.str();
@@ -86,6 +101,7 @@ std::string ServidorProductos::generarPaginaHTML() {
 std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida) {
     std::lock_guard<std::mutex> lock(mtx_);
 
+    // Convierte la linea recibida en un mensaje del protocolo.
     MensajeV2 msg = parsearMensaje(lineaRecibida);
     if (msg.tipo.empty()) return "";
 
@@ -96,6 +112,8 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
             lista << categorias_[i];
             if (i + 1 < categorias_.size()) lista << ",";
         }
+
+        // Responde con la lista de categorias manejadas por el servidor.
         return construirMensaje(MI_ID, msg.origen, "11", {lista.str()});
     }
 
@@ -105,6 +123,7 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
         auto it = categoriaAIndiceBodega_.find(categoria);
         if (it == categoriaAIndiceBodega_.end()) return ""; //ninguna bodega maneja esa categoria
 
+        // Obtiene los productos de la categoria solicitada.
         auto productos = bodegas_[it->second].listarProductos(categoria);
         std::ostringstream lista;
         for (size_t i = 0; i < productos.size(); ++i) {
@@ -113,6 +132,8 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
             lista << nombre << "," << formatearPrecio(p.precioCentavos) << "," << p.cantidad;
             if (i + 1 < productos.size()) lista << ";";
         }
+
+        // Envia la cantidad de productos y sus datos al cliente.
         return construirMensaje(MI_ID, msg.origen, "22",
                                  {std::to_string(productos.size()), lista.str()});
     }
@@ -129,6 +150,8 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
         double precio = 0;
         bool existe = false;
         std::string categoriaDueña;
+
+        // Busca el producto en las categorias manejadas por el servidor.
         for (auto& categoria : categorias_) {
             size_t idx = categoriaAIndiceBodega_[categoria];
             for (auto& p : bodegas_[idx].listarProductos(categoria)) {
@@ -138,6 +161,7 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
             if (existe) break;
         }
 
+        // Intenta disminuir la cantidad disponible del producto.
         int cantidadReservada = 0;
         if (existe) {
             size_t idx = categoriaAIndiceBodega_[categoriaDueña];
@@ -146,11 +170,13 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
             }
         }
 
+        // Construye la respuesta indicando el producto, precio y cantidad reservada.
         char precioBuf[16];
         snprintf(precioBuf, sizeof(precioBuf), "%.2f", precio);
         return construirMensaje(MI_ID, msg.origen, "51",
                                  {nombre, precioBuf, std::to_string(cantidadReservada)});
     }
 
+    // Devuelve una respuesta vacia para tipos de mensaje no reconocidos.
     return "";
 }

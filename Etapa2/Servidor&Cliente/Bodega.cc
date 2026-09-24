@@ -5,6 +5,7 @@
 Bodega::Bodega(Filesystem& fs, uint16_t bloqueDirCategorias)
     : fs_(fs), bloqueDirCategorias_(bloqueDirCategorias) {}
 
+// Busca una categoria recorriendo los bloques del directorio.
 bool Bodega::ubicarCasillaCategoria(const std::string& nombreBuscado, int& bloqueOut, int& posOut) {
     int bloqueActual = bloqueDirCategorias_;
     while (bloqueActual != BLOQUE_NULO) {
@@ -24,6 +25,7 @@ bool Bodega::ubicarCasillaCategoria(const std::string& nombreBuscado, int& bloqu
     return false;
 }
 
+// Crea una nueva categoria y reserva el bloque donde se almacenara su indice.
 void Bodega::crearCategoria(const std::string& nombre, const std::string& id) {
     std::lock_guard<std::mutex> lock(fs_.mutex());
 
@@ -41,6 +43,7 @@ void Bodega::crearCategoria(const std::string& nombre, const std::string& id) {
                     return;
                 }
 
+                // Guarda los datos de la nueva categoria en el directorio.
                 DirCategoria nueva{};
                 std::strncpy(nueva.nombre, nombre.c_str(), sizeof(nueva.nombre) - 1);
                 std::strncpy(nueva.id, id.c_str(), sizeof(nueva.id) - 1);
@@ -50,6 +53,7 @@ void Bodega::crearCategoria(const std::string& nombre, const std::string& id) {
                 dir.encabezado.casillasUsadas++;
                 fs_.escribirBloque(bloqueActual, &dir);
 
+                // Inicializa el bloque indice de la categoria.
                 BloqueIndice indiceVacio{};
                 indiceVacio.cantidadBloques = 0;
                 indiceVacio.cantidadProductos = 0;
@@ -58,11 +62,13 @@ void Bodega::crearCategoria(const std::string& nombre, const std::string& id) {
             }
         }
 
+        // Si el bloque esta lleno, continua con el siguiente bloque del directorio.
         if (dir.encabezado.siguienteBloque != BLOQUE_NULO) {
             bloqueActual = dir.encabezado.siguienteBloque;
             continue;
         }
 
+        // Si no existe otro bloque, reserva uno nuevo para ampliar el directorio.
         int nuevoBloque = fs_.pedirBloque();
         if (nuevoBloque == -1) {
             std::cerr << "no hay bloques libres para crecer el directorio de categorias\n";
@@ -80,6 +86,7 @@ void Bodega::crearCategoria(const std::string& nombre, const std::string& id) {
     }
 }
 
+// Busca una categoria por su identificador y devuelve sus datos.
 bool Bodega::buscarCategoria(const std::string& id, DirCategoria& resultado) {
     std::lock_guard<std::mutex> lock(fs_.mutex());
 
@@ -92,6 +99,7 @@ bool Bodega::buscarCategoria(const std::string& id, DirCategoria& resultado) {
     return true;
 }
 
+// Agrega un producto buscando primero un espacio libre en los bloques existentes.
 bool Bodega::agregarProducto(const std::string& idCategoria, const std::string& nombreProducto, int cantidad, uint32_t precioCentavos) {
     std::lock_guard<std::mutex> lock(fs_.mutex());
 
@@ -140,6 +148,7 @@ bool Bodega::agregarProducto(const std::string& idCategoria, const std::string& 
         fs_.escribirBloque(bloqueDestino, bloqueNuevo);
     }
 
+    // Escribe el nuevo producto en la posicion disponible.
     RegistroProducto bloqueDatos[PRODUCTOS_POR_BLOQUE];
     fs_.leerBloque(bloqueDestino, bloqueDatos);
 
@@ -151,11 +160,13 @@ bool Bodega::agregarProducto(const std::string& idCategoria, const std::string& 
     bloqueDatos[posicionLibre] = nuevo;
     fs_.escribirBloque(bloqueDestino, bloqueDatos);
 
+    // Actualiza la cantidad de productos almacenados en el indice.
     indice.cantidadProductos++;
     fs_.escribirBloque(categoria.bloqueIndice, &indice);
     return true;
 }
 
+// Devuelve todas las categorias activas de la bodega.
 std::vector<DirCategoria> Bodega::listarCategorias() {
     std::lock_guard<std::mutex> lock(fs_.mutex());
 
@@ -172,6 +183,7 @@ std::vector<DirCategoria> Bodega::listarCategorias() {
     return categorias;
 }
 
+// Devuelve todos los productos activos de una categoria.
 std::vector<RegistroProducto> Bodega::listarProductos(const std::string& idCategoria) {
     std::lock_guard<std::mutex> lock(fs_.mutex());
 
@@ -196,6 +208,7 @@ std::vector<RegistroProducto> Bodega::listarProductos(const std::string& idCateg
     return productos;
 }
 
+// Ajusta la cantidad disponible de un producto mediante un incremento o decremento.
 bool Bodega::ajustarCantidad(const std::string& idCategoria, const std::string& nombreProducto, int delta) {
     std::lock_guard<std::mutex> lock(fs_.mutex());
 

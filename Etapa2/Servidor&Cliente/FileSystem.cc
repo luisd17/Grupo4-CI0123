@@ -10,6 +10,7 @@ Filesystem::~Filesystem() {
     if (archivo_.is_open()) archivo_.close();
 }
 
+// Abre el archivo en modo lectura/escritura binaria.
 void Filesystem::abrir() {
     // si ya estaba abierto, open() fallaria y dejaria el failbit encendido
     if (archivo_.is_open()) archivo_.close();
@@ -17,6 +18,7 @@ void Filesystem::abrir() {
     archivo_.open(ruta_, std::ios::in | std::ios::out | std::ios::binary);
 }
 
+// Comprueba que el archivo tenga una firma valida.
 bool Filesystem::archivoValido() {
     if (!archivo_.is_open()) return false;
 
@@ -30,44 +32,53 @@ bool Filesystem::archivoValido() {
     return std::memcmp(sb.firma, FIRMA_CAFETERIA, sizeof(sb.firma)) == 0;
 }
 
+// Devuelve el mutex utilizado para proteger las operaciones del sistema de archivos.
 std::mutex& Filesystem::mutex() {
     return mutex_;
 }
 
+// Lee el superbloque almacenado al inicio del archivo.
 void Filesystem::leerSuperbloque(Superbloque& sb) {
     archivo_.seekg(0);
     archivo_.read(reinterpret_cast<char*>(&sb), sizeof(Superbloque));
 }
 
+// Escribe el superbloque al inicio del archivo.
 void Filesystem::escribirSuperbloque(const Superbloque& sb) {
     archivo_.seekp(0);
     archivo_.write(reinterpret_cast<const char*>(&sb), sizeof(Superbloque));
     archivo_.flush();
 }
 
+// Lee un bloque completo desde el archivo.
 void Filesystem::leerBloque(int numBloque, void* destino) {
     archivo_.seekg(numBloque * TAM_BLOQUE);
     archivo_.read(reinterpret_cast<char*>(destino), TAM_BLOQUE);
 }
 
+// Escribe un bloque completo en el archivo.
 void Filesystem::escribirBloque(int numBloque, const void* origen) {
     archivo_.seekp(numBloque * TAM_BLOQUE);
     archivo_.write(reinterpret_cast<const char*>(origen), TAM_BLOQUE);
     archivo_.flush();
 }
 
+// Solicita un bloque libre al bitmap.
 int Filesystem::pedirBloque() {
     return bitmap_.pedirBloque();
 }
 
+// Libera un bloque mediante el bitmap.
 void Filesystem::liberarBloque(int numBloque) {
     bitmap_.liberarBloque(numBloque);
 }
 
+// Devuelve la cantidad de bloques libres.
 int Filesystem::bloquesLibres() {
     return bitmap_.bloquesLibres();
 }
 
+// Crea y estructura inicialmente el archivo del sistema de archivos.
 void Filesystem::crearArchivo(const std::string& nombreNegocio) {
     // se cierra antes de que el ofstream trunque el mismo archivo
     if (archivo_.is_open()) archivo_.close();
@@ -105,6 +116,7 @@ void Filesystem::crearArchivo(const std::string& nombreNegocio) {
     abrir();
 }
 
+// Registra una nueva bodega y crea su directorio de categorias.
 uint16_t Filesystem::registrarBodega(const std::string& nombre, const std::string& id) {
     std::lock_guard<std::mutex> lock(mutex_);
 
@@ -125,6 +137,7 @@ uint16_t Filesystem::registrarBodega(const std::string& nombre, const std::strin
                     return BLOQUE_NULO;
                 }
 
+                // Guarda la informacion de la nueva bodega.
                 DirBodega nueva{};
                 std::strncpy(nueva.nombre, nombre.c_str(), sizeof(nueva.nombre) - 1);
                 std::strncpy(nueva.id, id.c_str(), sizeof(nueva.id) - 1);
@@ -134,6 +147,7 @@ uint16_t Filesystem::registrarBodega(const std::string& nombre, const std::strin
                 dir.encabezado.casillasUsadas++;
                 escribirBloque(bloqueActual, &dir);
 
+                // Inicializa el directorio de categorias de la bodega.
                 BloqueDirCategorias dirCat{};
                 dirCat.encabezado.siguienteBloque = BLOQUE_NULO;
                 dirCat.encabezado.casillasUsadas = 0;
@@ -168,6 +182,7 @@ uint16_t Filesystem::registrarBodega(const std::string& nombre, const std::strin
     }
 }
 
+// Busca una bodega por su nombre.
 bool Filesystem::buscarBodega(const std::string& nombre, DirBodega& resultado) {
     std::lock_guard<std::mutex> lock(mutex_);
 
@@ -191,6 +206,7 @@ bool Filesystem::buscarBodega(const std::string& nombre, DirBodega& resultado) {
     return false;
 }
 
+// Devuelve todas las bodegas activas almacenadas en el sistema.
 std::vector<DirBodega> Filesystem::listarBodegas() {
     std::lock_guard<std::mutex> lock(mutex_);
 
