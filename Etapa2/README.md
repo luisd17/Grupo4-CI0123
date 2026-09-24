@@ -93,7 +93,32 @@ Formato de mensaje: `ORIGEN|DESTINO/TIPO/campo1/campo2/...`
 
 Incluye también las funciones HTTP: `construirPeticionHTTP`, `construirRespuestaHTTP`, `extraerCuerpoRespuesta`, `extraerCodigoRespuesta` y un `leerPeticionHTTP` que arma la petición byte a byte leyendo del socket.
 
-### 2.3 Sistema de archivos propio (`FileSystem.*`, `Bitmap.*`, `Bodega.*`, `Formatos.h`)
+## 2.3 Compilación y ejecución
+
+Desde la carpeta `Etapa2/Servidor&Cliente/`:
+
+```bash
+make
+make fileSys
+```
+
+Para ejecutar el sistema se utilizan dos terminales.
+
+**Terminal 1 — Servidor:**
+
+```bash
+./servidor 8080 bodega.dat
+```
+
+**Terminal 2 — Cliente:**
+
+```bash
+./cliente
+```
+
+El servidor debe iniciarse primero y mantenerse ejecutándose mientras se utiliza el cliente.
+
+### 2.4 Sistema de archivos propio (`FileSystem.*`, `Bitmap.*`, `Bodega.*`, `Formatos.h`)
 
 Todo el catálogo vive dentro de **un único archivo** `bodega.dat`
 
@@ -117,14 +142,13 @@ Todo el catálogo vive dentro de **un único archivo** `bodega.dat`
 Compilación (dentro de `Etapa2/Servidor&Cliente/`):
 
 ```bash
+make
 make fileSys          # compila make_fileSys y formatea bodega.dat con las dos bodegas
-make read_fileSys     # reporte del contenido
 ./read_fileSys
-make fileSys_herr     # herramienta CLI
 ./fileSys_herr bodega.dat bodegas
 ```
 
-### 2.4 Servidor Intermediario (`Server.cc` + `ServidorProductos.*`)
+### 2.5 Servidor Intermediario (`Server.cc` + `ServidorProductos.*`)
 
 El servidor de la isla 4 es quien atiende a los clientes HTTP y traduce al protocolo propio.
 
@@ -139,11 +163,11 @@ Compilación y arranque:
 
 ```bash
 cd "Etapa2/Servidor&Cliente"
-make servidor
+make
 ./servidor 8080 bodega.dat
 ```
 
-### 2.5 Cliente HTTP (`Client.cc`)
+### 2.6 Cliente HTTP (`Client.cc`)
 
 Cliente que habla directo con el intermediario por SSL.
 
@@ -161,7 +185,7 @@ Compilación:
 
 ```bash
 cd "Etapa2/Servidor&Cliente"
-make cliente
+make
 ./cliente
 ```
 
@@ -183,7 +207,7 @@ Capturas del switch 2960 de la isla 4 incluidas en este repositorio:
 
 | Fecha | Qué |
 |---|---|
-| miércoles 26 de agosto | **Code freeze** (primera etapa) |
-| viernes 28 de agosto | Presentación de la primera etapa |
+| miércoles 23 de septiembre | **Code freeze** (segunda etapa) |
+| viernes 25 de septiembre | Presentación de la segunda etapa |
 ---
 
