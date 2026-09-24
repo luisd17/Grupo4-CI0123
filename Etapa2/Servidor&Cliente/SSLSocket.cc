@@ -274,6 +274,20 @@ size_t SSLSocket::Read( void * buffer, size_t size ) {
 
    if (st <= 0) {
       int err = SSL_get_error(ssl, st);
+
+      // el otro lado ya mando todo lo que tenia y cerro la conexion con o sin un "close_notify" 
+      if ( SSL_ERROR_ZERO_RETURN == err ) {
+         return 0; // cierre con close_notify
+      }
+      if ( SSL_ERROR_SYSCALL == err && 0 == st ) {
+         return 0; // TLS 1.2 cierre sin alerta formal
+      }
+
+      unsigned long ultimoError = ERR_peek_last_error();
+      if ( SSL_ERROR_SSL == err && SSL_R_UNEXPECTED_EOF_WHILE_READING == ERR_GET_REASON( ultimoError ) ) {
+         return 0; // TLS 1.3 
+      }
+      // cualquier otro codigo si es un error real
       fprintf(stderr, "SSL_read error code %d\n", err);
       throw std::runtime_error("SSLSocket::Read(): SSL_read failed");
    }
