@@ -16,7 +16,7 @@ HOST=127.0.0.1
 verde() { printf "\033[32m%s\033[0m\n" "$1"; }
 rojo()  { printf "\033[31m%s\033[0m\n" "$1"; }
 
-chequear() {
+verificar() {
     # verifica "nombre del caso" "texto que debe aparecer" "$salida"
     local nombre="$1" esperado="$2" salida="$3"
     if echo "$salida" | grep -qF -- "$esperado"; then
@@ -59,47 +59,47 @@ if ! kill -0 $SRV_PID 2>/dev/null; then
 fi
 verde "servidor corriendo (pid $SRV_PID)"
 
-# nos aseguramos de matar el servidor pase lo que pase al salir
+#matar el servidor al salir
 trap 'kill -9 $SRV_PID 2>/dev/null' EXIT
 
 echo ""
 echo "--- 4. Casos contra ./cliente ---"
 
 SALIDA=$(printf "10\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "10 -- lista todas las categorias" "postres,caramelos,bebidas,reposteria" "$SALIDA"
+verificar "10 -- lista todas las categorias" "postres,caramelos,bebidas,reposteria" "$SALIDA"
 
 SALIDA=$(printf "20 postres\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "20 postres -- muestra Flan-caramelo" "Flan-caramelo" "$SALIDA"
+verificar "20 postres -- muestra Flan-caramelo" "Flan-caramelo" "$SALIDA"
 
 SALIDA=$(printf "20 POSTRES\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "20 POSTRES (mayusculas) -- sigue encontrando productos" "3 producto(s)" "$SALIDA"
+verificar "20 POSTRES (mayusculas) -- sigue encontrando productos" "3 producto(s)" "$SALIDA"
 
 SALIDA=$(printf "20 zzz\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "20 zzz -- categoria valida pero sin productos" "No hay productos disponibles" "$SALIDA"
+verificar "20 zzz -- categoria valida pero sin productos" "No hay productos disponibles" "$SALIDA"
 
 SALIDA=$(printf "30 flan-carameLO 2\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "30 con mayusculas distintas -- igual lo agrega" "Agregado al carrito" "$SALIDA"
+verificar "30 con mayusculas distintas -- igual lo agrega" "Agregado al carrito" "$SALIDA"
 
 SALIDA=$(printf "30 Flan-caramelo 999\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "30 con cantidad mayor al stock -- no se agrega" "No se pudo agregar" "$SALIDA"
+verificar "30 con cantidad mayor al stock -- no se agrega" "No se pudo agregar" "$SALIDA"
 
 SALIDA=$(printf "30 Tres-leches 1\n40\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "30 luego 40 -- la factura sale con un total" "Total:" "$SALIDA"
+verificar "30 luego 40 -- la factura sale con un total" "Total:" "$SALIDA"
 
 SALIDA=$(printf "40\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "40 con el carrito vacio -- avisa que esta vacio" "carrito esta vacio" "$SALIDA"
+verificar "40 con el carrito vacio -- avisa que esta vacio" "carrito esta vacio" "$SALIDA"
 
 SALIDA=$(printf "error\nsalir\n" | ./cliente $HOST 2>&1)
-chequear "error -- ERR_COMM al forzar un fallo de conexion" "ERR_COMM" "$SALIDA"
+verificar "error -- ERR_COMM al forzar un fallo de conexion" "ERR_COMM" "$SALIDA"
 
 echo ""
 echo "--- 5. Casos contra curl (acceso externo, sin el cliente propio) ---"
 
 SALIDA=$(curl -sk --max-time 5 "https://$HOST:$PUERTO/")
-chequear "GET / por curl -- devuelve el catalogo en HTML" "<h1>Servidor de productos" "$SALIDA"
+verificar "GET / por curl -- devuelve el catalogo en HTML" "<h1>Servidor de productos" "$SALIDA"
 
 CODIGO=$(curl -sk --max-time 5 -o /dev/null -w "%{http_code}" "https://$HOST:$PUERTO/")
-chequear "GET / por curl -- responde HTTP 200" "200" "$CODIGO"
+verificar "GET / por curl -- responde HTTP 200" "200" "$CODIGO"
 
 echo ""
 echo "--- 6. El servidor sigue vivo despues de todo esto? ---"
