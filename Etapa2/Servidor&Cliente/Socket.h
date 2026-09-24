@@ -28,6 +28,7 @@ class Socket : public VSocket {
       size_t Write( const char * );
 
       VSocket * AcceptConnection();
+      VSocket * CompletarConexion( int );
 
    protected:
 
