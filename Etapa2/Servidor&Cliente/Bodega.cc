@@ -1,12 +1,21 @@
 #include "Bodega.h"
 #include <cstring>
+#include <cctype>
 #include <iostream>
+ 
+static std::string aMinusculas(const std::string& s) {
+    std::string r = s;
+    for (char& c : r) c = (char)tolower((unsigned char)c);
+    return r;
+}
+
 
 Bodega::Bodega(Filesystem& fs, uint16_t bloqueDirCategorias)
     : fs_(fs), bloqueDirCategorias_(bloqueDirCategorias) {}
 
 // Busca una categoria recorriendo los bloques del directorio.
 bool Bodega::ubicarCasillaCategoria(const std::string& nombreBuscado, int& bloqueOut, int& posOut) {
+    std::string buscadoMin = aMinusculas(nombreBuscado); // sin distinguir mayusculas/minusculas
     int bloqueActual = bloqueDirCategorias_;
     while (bloqueActual != BLOQUE_NULO) {
         BloqueDirCategorias dir;
@@ -14,7 +23,7 @@ bool Bodega::ubicarCasillaCategoria(const std::string& nombreBuscado, int& bloqu
 
         for (int i = 0; i < CASILLAS_POR_BLOQUE_DIR; i++) {
             if (dir.casillas[i].estado == 1 &&
-                nombreBuscado == std::string(dir.casillas[i].nombre, strnlen(dir.casillas[i].nombre, sizeof(dir.casillas[i].nombre)))) {
+                buscadoMin == aMinusculas(std::string(dir.casillas[i].nombre, strnlen(dir.casillas[i].nombre, sizeof(dir.casillas[i].nombre))))) {
                 bloqueOut = bloqueActual;
                 posOut = i;
                 return true;
@@ -222,13 +231,14 @@ bool Bodega::ajustarCantidad(const std::string& idCategoria, const std::string& 
     BloqueIndice indice;
     fs_.leerBloque(categoria.bloqueIndice, &indice);
 
+    std::string buscadoMin = aMinusculas(nombreProducto); // sin distinguir mayusculas/minusculas
     for (int b = 0; b < indice.cantidadBloques; b++) {
         RegistroProducto bloqueDatos[PRODUCTOS_POR_BLOQUE];
         fs_.leerBloque(indice.bloquesDatos[b], bloqueDatos);
         for (int p = 0; p < PRODUCTOS_POR_BLOQUE; p++) {
             if (bloqueDatos[p].estado != 1) continue;
             std::string nombre(bloqueDatos[p].nombre, strnlen(bloqueDatos[p].nombre, sizeof(bloqueDatos[p].nombre)));
-            if (nombre != nombreProducto) continue;
+            if (aMinusculas(nombre) != buscadoMin) continue;
 
             int nueva = (int)bloqueDatos[p].cantidad + delta;
             if (nueva < 0) return false; // no hay suficiente para restar esto

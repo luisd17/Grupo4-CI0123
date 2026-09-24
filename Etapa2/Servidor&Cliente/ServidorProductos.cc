@@ -7,6 +7,13 @@
 #include <iostream>
 #include <cstring>
 #include <cstdio>
+#include <cctype>
+
+static std::string aMinusculas(const std::string& s) {
+    std::string r = s;
+    for (char& c : r) c = (char)tolower((unsigned char)c);
+    return r;
+}
 
 // Inicializa el servidor cargando las bodegas y categorias disponibles.
 ServidorProductos::ServidorProductos(const std::string& archivo) : fs_(archivo) {
@@ -18,7 +25,7 @@ ServidorProductos::ServidorProductos(const std::string& archivo) : fs_(archivo) 
         // Relaciona cada categoria con la bodega que la maneja.
         for (auto& dirCat : bodegas_[idx].listarCategorias()) {
             std::string nombreCategoria(dirCat.nombre, strnlen(dirCat.nombre, sizeof(dirCat.nombre)));
-            categoriaAIndiceBodega_[nombreCategoria] = idx;
+            categoriaAIndiceBodega_[aMinusculas(nombreCategoria)] = idx;
             categorias_.push_back(nombreCategoria);
         }
     }
@@ -26,7 +33,7 @@ ServidorProductos::ServidorProductos(const std::string& archivo) : fs_(archivo) 
 
 // Verifica si el servidor maneja una categoria determinada.
 bool ServidorProductos::tieneCategoria(const std::string& categoria) const {
-    return categoriaAIndiceBodega_.find(categoria) != categoriaAIndiceBodega_.end();
+    return categoriaAIndiceBodega_.find(aMinusculas(categoria)) != categoriaAIndiceBodega_.end();
 }
 
 // Convierte un precio almacenado en centavos a un texto con dos decimales.
@@ -69,7 +76,7 @@ std::string ServidorProductos::generarPaginaHTML() {
     // Genera una seccion HTML para cada categoria.
     for (auto& categoria : categorias_) {
         html << "<h2>" << categoria << "</h2>\n";
-        size_t idx = categoriaAIndiceBodega_[categoria];
+        size_t idx = categoriaAIndiceBodega_[aMinusculas(categoria)];
         auto productos = bodegas_[idx].listarProductos(categoria);
 
         // Indica cuando una categoria no tiene productos.
@@ -120,7 +127,7 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
     //20 - REQUEST_PRODUCTS
     if (msg.tipo == "20") {
         std::string categoria = msg.campos.empty() ? "" : msg.campos[0];
-        auto it = categoriaAIndiceBodega_.find(categoria);
+        auto it = categoriaAIndiceBodega_.find(aMinusculas(categoria));
         if (it == categoriaAIndiceBodega_.end()) return ""; //ninguna bodega maneja esa categoria
 
         // Obtiene los productos de la categoria solicitada.
@@ -153,10 +160,10 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
 
         // Busca el producto en las categorias manejadas por el servidor.
         for (auto& categoria : categorias_) {
-            size_t idx = categoriaAIndiceBodega_[categoria];
+            size_t idx = categoriaAIndiceBodega_[aMinusculas(categoria)];
             for (auto& p : bodegas_[idx].listarProductos(categoria)) {
                 std::string desc(p.nombre, strnlen(p.nombre, sizeof(p.nombre)));
-                if (desc == nombre) { precio = p.precioCentavos / 100.0; existe = true; categoriaDueña = categoria; break; }
+                if (aMinusculas(desc) == aMinusculas(nombre)) { precio = p.precioCentavos / 100.0; existe = true; categoriaDueña = categoria; break; }
             }
             if (existe) break;
         }
@@ -164,7 +171,7 @@ std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida)
         // Intenta disminuir la cantidad disponible del producto.
         int cantidadReservada = 0;
         if (existe) {
-            size_t idx = categoriaAIndiceBodega_[categoriaDueña];
+            size_t idx = categoriaAIndiceBodega_[aMinusculas(categoriaDueña)];
             if (bodegas_[idx].ajustarCantidad(categoriaDueña, nombre, -cantidad)) {
                 cantidadReservada = cantidad;
             }
