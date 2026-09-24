@@ -21,11 +21,16 @@ public:
     bool agregarProducto(const std::string& idCategoria, const std::string& nombreProducto, int cantidad, uint32_t precioCentavos);
     std::vector<RegistroProducto> listarProductos(const std::string& idCategoria);
 
+    //resta (o suma, si delta es positivo) cantidad a un producto ya existente.
+    //false si el producto no existe o si la resta lo dejaria negativo (sin
+    //tocar nada en ese caso). Se usa para reservar existencias.
+    bool ajustarCantidad(const std::string& idCategoria, const std::string& nombreProducto, int delta);
+
 private:
     Filesystem& fs_;
     uint16_t bloqueDirCategorias_;
 
-    bool ubicarCasillaCategoria(const std::string& id, int& bloqueOut, int& posOut);
+    bool ubicarCasillaCategoria(const std::string& nombreBuscado, int& bloqueOut, int& posOut);
 };
 
 #endif
