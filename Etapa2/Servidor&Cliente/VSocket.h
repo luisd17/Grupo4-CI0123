@@ -13,6 +13,8 @@
 
 #ifndef VSocket_h
 #define VSocket_h
+
+#include <cstddef>  // size_t
  
 class VSocket {
    public:
@@ -34,6 +36,7 @@ class VSocket {
       int MarkPassive( int );		// Mark a socket passive: will be used to accept connections
       int WaitForConnection( void );	// Wait for a peer connection
       virtual VSocket * AcceptConnection() = 0;
+      virtual VSocket * CompletarConexion( int fd ) = 0;
       int Shutdown( int );		// cause all or part of a full-duplex connection on the socket
                                         // associated with the file descriptor socket to be shut down
 
