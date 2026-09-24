@@ -30,7 +30,7 @@ public:
 
     // directorio de bodegas, con crecimiento por punteros
     uint16_t registrarBodega(const std::string& nombre, const std::string& id);
-    bool buscarBodega(const std::string& id, DirBodega& resultado);
+    bool buscarBodega(const std::string& nombre, DirBodega& resultado);
     std::vector<DirBodega> listarBodegas();
 
     // Bodega envuelve sus propias operaciones con este mutex, porque todas

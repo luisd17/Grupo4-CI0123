@@ -168,7 +168,7 @@ uint16_t Filesystem::registrarBodega(const std::string& nombre, const std::strin
     }
 }
 
-bool Filesystem::buscarBodega(const std::string& id, DirBodega& resultado) {
+bool Filesystem::buscarBodega(const std::string& nombre, DirBodega& resultado) {
     std::lock_guard<std::mutex> lock(mutex_);
 
     Superbloque sb;
@@ -181,7 +181,7 @@ bool Filesystem::buscarBodega(const std::string& id, DirBodega& resultado) {
 
         for (int i = 0; i < CASILLAS_POR_BLOQUE_DIR; i++) {
             if (dir.casillas[i].estado == 1 &&
-                id == std::string(dir.casillas[i].id, strnlen(dir.casillas[i].id, sizeof(dir.casillas[i].id)))) {
+                nombre == std::string(dir.casillas[i].nombre, strnlen(dir.casillas[i].nombre, sizeof(dir.casillas[i].nombre)))) {
                 resultado = dir.casillas[i];
                 return true;
             }
