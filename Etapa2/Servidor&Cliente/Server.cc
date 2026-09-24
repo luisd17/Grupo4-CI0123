@@ -18,18 +18,19 @@
 static const char* CERT_FILE = "ci0123.pem";
 static const char* KEY_FILE  = "ci0123.pem";
 
-static const std::string MI_ID = "INT_04"; // identidad de esta isla frente al cliente
+static const std::string MI_ID = "INT_04"; // identidad de isla frente al cliente
 
-//revisa si el archivo existe; si no, genera un certificado autofirmado
+// Confirma si un archivo ya existe en disco 
 static bool archivoExiste(const std::string& ruta) {
     struct stat buffer;
     return stat(ruta.c_str(), &buffer) == 0;
 }
 
+// Genera un certificado SSL autofirmado con openssl si el archivo todavia no existe
 static void generarCertificadoSiHaceFalta(const std::string& archivo) {
     if (archivoExiste(archivo)) return;
 
-    std::cout << "No se encontro " << archivo << " -- generando un certificado autofirmado nuevo:\n";
+    std::cout << "No se encontro " << archivo << " -- generando un certificado autofirmado nuevo...\n";
     std::string comando =
         "openssl req -x509 -newkey rsa:2048 -keyout /tmp/tic_key_" + std::to_string(getpid()) + ".pem "
         "-out /tmp/tic_cert_" + std::to_string(getpid()) + ".pem -days 365 -nodes "
@@ -48,7 +49,7 @@ static void generarCertificadoSiHaceFalta(const std::string& archivo) {
     std::cout << "Certificado generado en " << archivo << "\n";
 }
 
-//regex de validacion 
+//regex de validacion
 static const std::regex RE_CATEGORIA("^[a-zA-Z]{3,20}$");
 static const std::regex RE_PRODUCTO("^[a-zA-Z0-9\\-]{1,50}$");
 static const std::regex RE_COUNT("^[0-9]{1,3}$");
@@ -58,14 +59,14 @@ struct ItemCarrito { std::string nombre; double precio; int cantidad; };
 static std::map<std::string, std::vector<ItemCarrito>> carritos;
 static std::mutex mtxCarritos;
 
-//mensajes del cliente - cada uno llama a bodega con procesarMensaje()
-
+// Responde el tipo 10 le pide a ServidorProductos la lista completa de categorias y la reenvia al cliente como 11 
 static std::string manejar10ListarCategorias(const MensajeV2& msg, ServidorProductos* bodega) {
     std::string peticion = construirMensaje(MI_ID, "SERV", "10", {});
     MensajeV2 r = parsearMensaje(bodega->procesarMensaje(peticion));
     return construirMensaje(MI_ID, msg.origen, "11", r.campos);
 }
 
+// Responde el tipo 20 y valida la categoria con regex, la pide a ServidorProductos, y devuelve 22 o 23 si esa categoria no tiene productos
 static std::string manejar20ListarProductos(const MensajeV2& msg, ServidorProductos* bodega) {
     std::string categoria = msg.campos.empty() ? "" : msg.campos[0];
 
@@ -85,6 +86,7 @@ static std::string manejar20ListarProductos(const MensajeV2& msg, ServidorProduc
     return construirMensaje(MI_ID, msg.origen, "22", r.campos);
 }
 
+// Responde el tipo 30 y valida producto y cantidad, le pide a ServidorProductos que reserve stock, y guarda en el carrito de cliente
 static std::string manejar30AgregarCarrito(const MensajeV2& msg, ServidorProductos* bodega) {
     if (msg.campos.size() < 2) return construirMensaje(MI_ID, msg.origen, "90", {"30", "count", ""});
     std::string producto = msg.campos[0];
@@ -115,6 +117,7 @@ static std::string manejar30AgregarCarrito(const MensajeV2& msg, ServidorProduct
     return construirMensaje(MI_ID, msg.origen, "32", {producto, precioBuf, std::to_string(cantidadReservada)});
 }
 
+// Responde 40 arma la factura con lo que ya esta confirmado en el carrito de cliente y lo vacia
 static std::string manejar40Factura(const MensajeV2& msg) {
     std::string countStr = msg.campos.empty() ? "0" : msg.campos[0];
 
@@ -125,7 +128,7 @@ static std::string manejar40Factura(const MensajeV2& msg) {
         return construirMensaje(MI_ID, msg.origen, "42", {"El carrito esta vacio"});
     }
 
-    //la factura se arma con lo que ya se confirmo en ADD_TO_CART (30)no se vuelve a consultar la bodega
+    //la factura se arma con lo que ya se confirmo en ADD_TO_CART
     std::ostringstream detalle;
     double total = 0;
     for (size_t i = 0; i < carrito.size(); ++i) {
@@ -143,6 +146,7 @@ static std::string manejar40Factura(const MensajeV2& msg) {
     return respuesta;
 }
 
+//parsea la linea recibida y la manda al manejador correcto segun el tipo de mensaje, cualquier tipo desconocido devuelve error 90
 static std::string despachar(const std::string& lineaProtocolo, ServidorProductos* bodega) {
     MensajeV2 msg = parsearMensaje(lineaProtocolo);
     if (msg.tipo.empty()) return construirMensaje(MI_ID, "CLI_00", "90", {"?", "mensaje", "malformado"});
@@ -155,9 +159,7 @@ static std::string despachar(const std::string& lineaProtocolo, ServidorProducto
     return construirMensaje(MI_ID, msg.origen, "90", {msg.tipo, "tipo_mensaje", msg.tipo});
 }
 
-//atencion HTTP de cada cliente, un hilo por conexion
-//GET devuelve el catalogo en HTML para navegador/curl sin cuerpo; 
-//POST habla el protocolo normal
+// Atiende una conexion ya con el handshake TLS hecho: si es GET, sirve el catalogo en HTML si es POST, lee el mensaje del protocolo y lo despacha
 static void atenderCliente(VSocket* cliente, ServidorProductos* bodega) {
     auto leer = [cliente](void* buf, size_t n) -> size_t {
         return cliente->Read(buf, n);
@@ -183,6 +185,7 @@ static void atenderCliente(VSocket* cliente, ServidorProductos* bodega) {
     delete cliente;
 }
 
+//arma ServidorProductos, genera el certificado, abre el socket SSL, y entra en un bucle infinito aceptando conexiones y despachando cada una a un hilo separado
 int main(int argc, char** argv) {
     if (argc != 3) {
         std::cerr << "Uso: " << argv[0] << " <puerto> <archivo_bodega.dat>\n";
@@ -208,10 +211,11 @@ int main(int argc, char** argv) {
     std::cout << std::endl;
 
     for (;;) {
-        int rawFd = s1->WaitForConnection(); // solo aceptar la conexion cruda, rapido -- nunca se cuelga
+        int rawFd = s1->WaitForConnection(); //
         if (rawFd == -1) continue;
 
         std::thread([rawFd, s1, &bodega]() {
+            // el saludo TLS 
             VSocket* cliente = nullptr;
             try {
                 cliente = s1->CompletarConexion(rawFd);
