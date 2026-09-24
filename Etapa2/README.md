@@ -164,6 +164,18 @@ cd "Etapa2/Servidor&Cliente"
 make cliente
 ./cliente
 ```
+## Pruebas
+
+`test_flujo.sh` compila todo desde cero, formatea `bodega.dat`, levanta
+el servidor, y corre 12 casos contra el cliente real y contra `curl`
+(categorías, productos, insensibilidad a mayúsculas, stock insuficiente,
+carrito, factura, `ERR_COMM`, y acceso externo sin pasar por `Client.cc`).
+Al final reporta cuántos pasaron y cuántos fallaron.
+
+```bash
+chmod +x test_flujo.sh
+./test_flujo.sh
+```
 
 ---
 
