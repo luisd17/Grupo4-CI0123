@@ -7,14 +7,46 @@
 #include <regex>
 #include <cstring>
 #include <cstdlib>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "Socket.h"
 #include "protocolo.h"
 #include "ServidorProductos.h"
+#include "SSLSocket.h"
 
-//atiende HTTP a los clientes para resolver cada pedido, llama a ServidorProductos que tiene adentro, el cual reparte entre las bodegas
+static const char* CERT_FILE = "ci0123.pem";
+static const char* KEY_FILE  = "ci0123.pem";
 
 static const std::string MI_ID = "INT_04"; // identidad de esta isla frente al cliente
+
+//revisa si el archivo existe; si no, genera un certificado autofirmado
+static bool archivoExiste(const std::string& ruta) {
+    struct stat buffer;
+    return stat(ruta.c_str(), &buffer) == 0;
+}
+
+static void generarCertificadoSiHaceFalta(const std::string& archivo) {
+    if (archivoExiste(archivo)) return;
+
+    std::cout << "No se encontro " << archivo << " -- generando un certificado autofirmado nuevo:\n";
+    std::string comando =
+        "openssl req -x509 -newkey rsa:2048 -keyout /tmp/tic_key_" + std::to_string(getpid()) + ".pem "
+        "-out /tmp/tic_cert_" + std::to_string(getpid()) + ".pem -days 365 -nodes "
+        "-subj \"/C=CR/O=UCR/CN=ci0123\" >/dev/null 2>&1 && "
+        "cat /tmp/tic_key_" + std::to_string(getpid()) + ".pem /tmp/tic_cert_" + std::to_string(getpid()) + ".pem > " + archivo + " && "
+        "rm -f /tmp/tic_key_" + std::to_string(getpid()) + ".pem /tmp/tic_cert_" + std::to_string(getpid()) + ".pem";
+
+    int st = std::system(comando.c_str());
+    if (st != 0 || !archivoExiste(archivo)) {
+        std::cerr << "No se pudo generar el certificado automaticamente. Corre esto a mano:\n"
+                      "  openssl req -x509 -newkey rsa:2048 -keyout key.pem -out cert.pem -days 365 -nodes "
+                      "-subj \"/C=CR/O=UCR/CN=ci0123\"\n"
+                      "  cat key.pem cert.pem > " << archivo << "\n";
+        std::exit(1);
+    }
+    std::cout << "Certificado generado en " << archivo << "\n";
+}
 
 //regex de validacion 
 static const std::regex RE_CATEGORIA("^[a-zA-Z]{3,20}$");
@@ -26,7 +58,7 @@ struct ItemCarrito { std::string nombre; double precio; int cantidad; };
 static std::map<std::string, std::vector<ItemCarrito>> carritos;
 static std::mutex mtxCarritos;
 
-//mensajes del cliente
+//mensajes del cliente - cada uno llama a bodega con procesarMensaje()
 
 static std::string manejar10ListarCategorias(const MensajeV2& msg, ServidorProductos* bodega) {
     std::string peticion = construirMensaje(MI_ID, "SERV", "10", {});
@@ -162,7 +194,9 @@ int main(int argc, char** argv) {
 
     ServidorProductos bodega(archivo);
 
-    VSocket* s1 = new Socket('s');
+    generarCertificadoSiHaceFalta(CERT_FILE);
+
+    VSocket* s1 = new SSLSocket((char*)CERT_FILE, (char*)KEY_FILE, false);
     s1->Bind(puertoHTTP);
     s1->MarkPassive(10);
 
@@ -174,11 +208,24 @@ int main(int argc, char** argv) {
     std::cout << std::endl;
 
     for (;;) {
-        VSocket* cliente = s1->AcceptConnection();
-        if (cliente == nullptr) {
-            std::cerr << "[Servidor] SSL fallido con un cliente\n";
-            continue;
-        }
-        std::thread(atenderCliente, cliente, &bodega).detach();
+        int rawFd = s1->WaitForConnection(); // solo aceptar la conexion cruda, rapido -- nunca se cuelga
+        if (rawFd == -1) continue;
+
+        std::thread([rawFd, s1, &bodega]() {
+            VSocket* cliente = nullptr;
+            try {
+                cliente = s1->CompletarConexion(rawFd);
+                if (cliente == nullptr) {
+                    std::cerr << "[Servidor] SSL fallido con un cliente\n";
+                    return;
+                }
+                atenderCliente(cliente, &bodega);
+            } catch (const std::exception& e) {
+                // si un cliente cierra la conexion de golpe Read()/Write() lanzan una excepcion 
+                std::cerr << "[Servidor] conexion con un cliente fallo (" << e.what()
+                           << "), se descarta esa conexion, el servidor sigue\n";
+                delete cliente; // por si atenderCliente no alcanzo a limpiarlo
+            }
+        }).detach();
     }
 }
