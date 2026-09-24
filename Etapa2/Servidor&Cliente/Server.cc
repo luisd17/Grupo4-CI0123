@@ -10,19 +10,13 @@
 
 #include "Socket.h"
 #include "protocolo.h"
-#include "GestorBodegas.h"
-#include "SSLSocket.h"
-#include "Bitacora.h"
+#include "ServidorProductos.h"
 
-static const char* CERT_FILE = "ci0123.pem";
-static const char* KEY_FILE  = "ci0123.pem";
-static const char* ARCHIVO_BITACORA = "bitacora.log";
-
-static Bitacora* g_bitacora = nullptr; // se inicializa en main()
+//atiende HTTP a los clientes para resolver cada pedido, llama a ServidorProductos que tiene adentro, el cual reparte entre las bodegas
 
 static const std::string MI_ID = "INT_04"; // identidad de esta isla frente al cliente
 
-//regex de validacion (protocolo Cliente-Servidor, seccion a)
+//regex de validacion 
 static const std::regex RE_CATEGORIA("^[a-zA-Z]{3,20}$");
 static const std::regex RE_PRODUCTO("^[a-zA-Z0-9\\-]{1,50}$");
 static const std::regex RE_COUNT("^[0-9]{1,3}$");
@@ -32,15 +26,15 @@ struct ItemCarrito { std::string nombre; double precio; int cantidad; };
 static std::map<std::string, std::vector<ItemCarrito>> carritos;
 static std::mutex mtxCarritos;
 
-//mensajes del cliente 
+//mensajes del cliente
 
-static std::string manejar10ListarCategorias(const MensajeV2& msg, GestorBodegas* bodega) {
+static std::string manejar10ListarCategorias(const MensajeV2& msg, ServidorProductos* bodega) {
     std::string peticion = construirMensaje(MI_ID, "SERV", "10", {});
     MensajeV2 r = parsearMensaje(bodega->procesarMensaje(peticion));
     return construirMensaje(MI_ID, msg.origen, "11", r.campos);
 }
 
-static std::string manejar20ListarProductos(const MensajeV2& msg, GestorBodegas* bodega) {
+static std::string manejar20ListarProductos(const MensajeV2& msg, ServidorProductos* bodega) {
     std::string categoria = msg.campos.empty() ? "" : msg.campos[0];
 
     if (!std::regex_match(categoria, RE_CATEGORIA)) {
@@ -59,7 +53,7 @@ static std::string manejar20ListarProductos(const MensajeV2& msg, GestorBodegas*
     return construirMensaje(MI_ID, msg.origen, "22", r.campos);
 }
 
-static std::string manejar30AgregarCarrito(const MensajeV2& msg, GestorBodegas* bodega) {
+static std::string manejar30AgregarCarrito(const MensajeV2& msg, ServidorProductos* bodega) {
     if (msg.campos.size() < 2) return construirMensaje(MI_ID, msg.origen, "90", {"30", "count", ""});
     std::string producto = msg.campos[0];
     std::string countStr = msg.campos[1];
@@ -69,7 +63,6 @@ static std::string manejar30AgregarCarrito(const MensajeV2& msg, GestorBodegas* 
     if (!std::regex_match(countStr, RE_COUNT))
         return construirMensaje(MI_ID, msg.origen, "90", {"30", "count", countStr});
 
-    //reservar directo -- ya no hay paso previo de "detalle de producto"
     std::string reserva = construirMensaje(MI_ID, "SERV", "50", {producto, countStr});
     MensajeV2 r = parsearMensaje(bodega->procesarMensaje(reserva));
     if (r.tipo != "51" || r.campos.size() < 3) {
@@ -79,7 +72,7 @@ static std::string manejar30AgregarCarrito(const MensajeV2& msg, GestorBodegas* 
     double precio = std::stod(r.campos[1]);
     int cantidadReservada = std::stoi(r.campos[2]);
 
-    //32 siempre lleva la cantidadreservada 
+    //32 lleva la cantidad que pudo reservar
     if (cantidadReservada > 0) {
         std::lock_guard<std::mutex> lock(mtxCarritos);
         carritos[msg.origen].push_back({producto, precio, cantidadReservada});
@@ -100,8 +93,7 @@ static std::string manejar40Factura(const MensajeV2& msg) {
         return construirMensaje(MI_ID, msg.origen, "42", {"El carrito esta vacio"});
     }
 
-    //la factura se arma con lo que ya se confirmo en pasos de ADD_TO_CART (30) --
-    //no se vuelve a consultar la bodega
+    //la factura se arma con lo que ya se confirmo en ADD_TO_CART (30)no se vuelve a consultar la bodega
     std::ostringstream detalle;
     double total = 0;
     for (size_t i = 0; i < carrito.size(); ++i) {
@@ -119,7 +111,7 @@ static std::string manejar40Factura(const MensajeV2& msg) {
     return respuesta;
 }
 
-static std::string despachar(const std::string& lineaProtocolo, GestorBodegas* bodega) {
+static std::string despachar(const std::string& lineaProtocolo, ServidorProductos* bodega) {
     MensajeV2 msg = parsearMensaje(lineaProtocolo);
     if (msg.tipo.empty()) return construirMensaje(MI_ID, "CLI_00", "90", {"?", "mensaje", "malformado"});
 
@@ -131,32 +123,27 @@ static std::string despachar(const std::string& lineaProtocolo, GestorBodegas* b
     return construirMensaje(MI_ID, msg.origen, "90", {msg.tipo, "tipo_mensaje", msg.tipo});
 }
 
-//atencion HTTP de cada cliente (un hilo por conexion). GET devuelve el
-//catalogo en HTML (para navegador/curl sin cuerpo); POST habla el
-//protocolo normal, resuelto en el acto contra el GestorBodegas local.
-static void atenderCliente(VSocket* cliente, GestorBodegas* bodega) {
+//atencion HTTP de cada cliente, un hilo por conexion
+//GET devuelve el catalogo en HTML para navegador/curl sin cuerpo; 
+//POST habla el protocolo normal
+static void atenderCliente(VSocket* cliente, ServidorProductos* bodega) {
     auto leer = [cliente](void* buf, size_t n) -> size_t {
         return cliente->Read(buf, n);
     };
 
     PeticionHTTP req = leerPeticionHTTP(leer);
-    if (!req.valida) {
-        if (g_bitacora) g_bitacora->registrar("Peticion HTTP invalida, conexion descartada");
-        cliente->Close(); delete cliente; return;
-    }
+    if (!req.valida) { cliente->Close(); delete cliente; return; }
 
     std::string respuesta, http;
     if (req.metodo == "GET") {
         respuesta = bodega->generarPaginaHTML();
         http = construirRespuestaHTTP(200, respuesta, "text/html; charset=utf-8");
         std::cout << "[GET] pagina de catalogo servida" << std::endl;
-        if (g_bitacora) g_bitacora->registrar("GET / -> catalogo HTML servido");
     } else {
         std::cout << ">> " << req.metodo << " " << req.ruta << " | cuerpo: " << req.cuerpo << std::endl;
         respuesta = despachar(req.cuerpo, bodega);
         std::cout << "<< " << respuesta << std::endl;
         http = construirRespuestaHTTP(200, respuesta);
-        if (g_bitacora) g_bitacora->registrar(req.cuerpo + " -> " + respuesta);
     }
 
     cliente->Write(http.c_str(), http.size());
@@ -173,12 +160,9 @@ int main(int argc, char** argv) {
     int puertoHTTP = std::atoi(argv[1]);
     std::string archivo = argv[2];
 
-    GestorBodegas bodega(archivo); // este proceso ES el servidor de productos, no le habla a otro por red
+    ServidorProductos bodega(archivo);
 
-    Bitacora bitacora(ARCHIVO_BITACORA);
-    g_bitacora = &bitacora;
-
-    VSocket* s1 = new SSLSocket((char*)CERT_FILE, (char*)KEY_FILE, false);
+    VSocket* s1 = new Socket('s');
     s1->Bind(puertoHTTP);
     s1->MarkPassive(10);
 
@@ -189,17 +173,12 @@ int main(int argc, char** argv) {
     for (auto& c : bodega.categorias()) std::cout << c << " ";
     std::cout << std::endl;
 
-    g_bitacora->registrar("Servidor " + MI_ID + " arrancado -- puerto " + std::to_string(puertoHTTP)
-                           + ", archivo " + archivo);
-
     for (;;) {
         VSocket* cliente = s1->AcceptConnection();
         if (cliente == nullptr) {
-            std::cerr << "[Servidor] handshake SSL fallido con un cliente, se descarta\n";
-            g_bitacora->registrar("Handshake SSL fallido, conexion descartada");
+            std::cerr << "[Servidor] SSL fallido con un cliente\n";
             continue;
         }
-        g_bitacora->registrar("Conexion aceptada");
         std::thread(atenderCliente, cliente, &bodega).detach();
     }
 }
