@@ -16,6 +16,8 @@
 #include <openssl/err.h>
 
 #include <stdexcept>
+#include <sys/socket.h>
+#include <sys/time.h>
 
 #include "SSLSocket.h"
 #include "Socket.h"
@@ -58,7 +60,7 @@ SSLSocket::SSLSocket( char * certFileName, char * keyFileName, bool IPv6 ) {
    this->Context = nullptr;
    this->BIO = nullptr;
    this->InitSSL(true);
-   this->LoadCertificates(certFileName, keyFileName, true);	// true = pedir certificado del cliente
+   this->LoadCertificates(certFileName, keyFileName, false);	// false = no se exige certificado del cliente (sin autenticacion mutua)
 }
 
 
@@ -150,6 +152,8 @@ void SSLSocket::InitContext( bool serverContext ) {
  void SSLSocket::LoadCertificates( const char * certFileName, const char * keyFileName, bool requirePeerCert ) {
    SSL_CTX *ctx = reinterpret_cast<SSL_CTX *>(this->Context);
 
+   // cargar el certificado y la llave propios -- esto SIEMPRE hace falta,
+   // sin importar si se le va a pedir certificado al otro extremo o no
    if (SSL_CTX_use_certificate_file(ctx, certFileName, SSL_FILETYPE_PEM) <= 0) {
       ERR_print_errors_fp(stderr);
       throw std::runtime_error("SSLSocket::LoadCertificates(): Error - certificate file");
@@ -164,12 +168,13 @@ void SSLSocket::InitContext( bool serverContext ) {
       throw std::runtime_error("SSLSocket::LoadCertificates(): Private key different to the public certificate");
    }
 
-   //pedirle al otro extremo su certificado y validarlo
-   int verifyMode = SSL_VERIFY_PEER;
-   if ( requirePeerCert ) {
-      verifyMode |= SSL_VERIFY_FAIL_IF_NO_PEER_CERT;	// el servidor rechaza al cliente si no manda certificado
+   if ( !requirePeerCert ) {
+      // sin autenticacion mutua no se le pide certificado al otro
+      return;
    }
-   SSL_CTX_set_verify( ctx, verifyMode, nullptr );
+
+
+   SSL_CTX_set_verify( ctx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, nullptr );
 
    if ( SSL_CTX_load_verify_locations( ctx, certFileName, nullptr ) <= 0 ) {
       ERR_print_errors_fp(stderr);
@@ -393,6 +398,31 @@ VSocket * SSLSocket::AcceptConnection() {
       throw std::runtime_error( "SSLSocket::AcceptConnection(): WaitForConnection failed" );
    }
 
+   return this->CompletarConexion( newId );
+
+}
+
+
+/**
+  *   SSLSocket::CompletarConexion
+  *
+  *  Termina de preparar una conexion cuyo descriptor ya fue aceptado
+  *
+  *  @param	int fd, descriptor ya aceptado (de WaitForConnection)
+  *
+  *  @returns	una nueva instancia de SSLSocket ya con el handshake
+  *  		hecho (o nullptr si el handshake fallo)
+  *
+ **/
+VSocket * SSLSocket::CompletarConexion( int newId ) {
+
+   // si un cliente abre la conexion TCP pero nunca completa el saludo TLS
+   struct timeval limiteTiempo;
+   limiteTiempo.tv_sec = 10;
+   limiteTiempo.tv_usec = 0;
+   setsockopt( newId, SOL_SOCKET, SO_RCVTIMEO, &limiteTiempo, sizeof(limiteTiempo) );
+   setsockopt( newId, SOL_SOCKET, SO_SNDTIMEO, &limiteTiempo, sizeof(limiteTiempo) );
+
    SSLSocket * peer = new SSLSocket( newId );//crea nuevo socket
 
    if ( nullptr != peer->BIO ) {
@@ -410,7 +440,7 @@ VSocket * SSLSocket::AcceptConnection() {
 
    SSL * ssl = SSL_new( reinterpret_cast<SSL_CTX *>( peer->Context ) );
    if ( nullptr == ssl ) {
-      throw std::runtime_error( "SSLSocket::AcceptConnection(): SSL_new failed" );
+      throw std::runtime_error( "SSLSocket::CompletarConexion(): SSL_new failed" );
    }
    SSL_set_fd( ssl, peer->sockId );
    peer->BIO = reinterpret_cast<void *>( ssl );
@@ -418,7 +448,7 @@ VSocket * SSLSocket::AcceptConnection() {
    int st = SSL_accept( ssl ); // espera a que el cliente inicie el handshake TLS/SSL
    if ( st != 1 ) {
       int err = SSL_get_error( ssl, st );
-      fprintf( stderr, "SSLSocket::AcceptConnection(): SSL_accept failed with error code %d\n", err );
+      fprintf( stderr, "SSLSocket::CompletarConexion(): SSL_accept failed with error code %d\n", err );
       ERR_print_errors_fp( stderr );
       delete peer;
       return nullptr;

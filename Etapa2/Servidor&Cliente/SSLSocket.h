@@ -32,6 +32,7 @@ class SSLSocket : public VSocket {
       void ShowCerts();
       const char * GetCipher();
       VSocket * AcceptConnection();
+      VSocket * CompletarConexion( int );
       void UseCertificate( const char *, const char * );	// permite que un cliente cargue y presente su propio certificado
 
    private:
