@@ -7,16 +7,13 @@
 
 #include "VSocket.h"
 #include "Socket.h"
-#include "SSLSocket.h"
 #include "protocolo.h"
 
 //a quien le habla este cliente
 static const std::string INTERMEDIO_HOST = "127.0.0.1";
 static const int INTERMEDIO_PORT = 8080;
-static const std::string MI_ID = "CLI_04"; //id de cliente
-static const std::string DESTINO_INT = "INT_04"; //intermediario de la isla
-static const char* CERT_FILE = "ci0123.pem";
-static const char* KEY_FILE  = "ci0123.pem";
+static const std::string MI_ID = "CLI_04"; // ID de este cliente
+static const std::string DESTINO_INT = "INT_04"; // el intermediario de la isla
 
 //carrito
 struct ItemLocal { std::string nombre; int cantidad; };
@@ -66,9 +63,7 @@ RespuestaIntermediario enviarAlIntermediario(const std::string& mensajeProtocolo
     RespuestaIntermediario resultado;
     VSocket* client = nullptr;
     try {
-        SSLSocket* clienteSSL = new SSLSocket(false);
-        clienteSSL->UseCertificate((char*)CERT_FILE, (char*)KEY_FILE); // el servidor exige certificado propio
-        client = clienteSSL;
+        client = new Socket('s');
 
         if (client->Connect(INTERMEDIO_HOST.c_str(), INTERMEDIO_PORT) != 0) {
             throw std::runtime_error("Connect fallo");
@@ -241,11 +236,11 @@ int main() {
     std::cout << "--- TicAmazon - Isla 4 ---" << std::endl;
     std::cout << "Conectando a intermediario en " << INTERMEDIO_HOST << ":" << INTERMEDIO_PORT << std::endl;
     std::cout << "Comandos:\n"
-                 "  10                       - pedir categorias\n"
-                 "  20 <categoria>           - pedir productos de una categoria\n"
-                 "  30 <producto> <cantidad> - agregar al carrito\n"
-                 "  40                       - pedir factura\n"
-                 "  error                    - forzar un fallo de conexion\n"
+                 "  10                       -> pedir categorias\n"
+                 "  20 <categoria>           -> pedir productos de una categoria\n"
+                 "  30 <producto> <cantidad> -> agregar al carrito\n"
+                 "  40                       -> pedir factura\n"
+                 "  error                    -> forzar un fallo de conexion\n"
                  "  salir\n";
 
     std::string linea;
