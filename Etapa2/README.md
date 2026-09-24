@@ -117,12 +117,11 @@ Todo el catálogo vive dentro de **un único archivo** `bodega.dat`
 Compilación (dentro de `Etapa2/Servidor&Cliente/`):
 
 ```bash
-make fileSys          # formatea bodega.dat con las dos bodegas
-./fileSys
-make leer             # reporte del contenido
-./leer
-make herr             # herramienta CLI
-./herr bodega.dat bodegas
+make fileSys          # compila make_fileSys y formatea bodega.dat con las dos bodegas
+make read_fileSys     # reporte del contenido
+./read_fileSys
+make fileSys_herr     # herramienta CLI
+./fileSys_herr bodega.dat bodegas
 ```
 
 ### 2.4 Servidor Intermediario (`Server.cc` + `ServidorProductos.*`)
@@ -139,14 +138,14 @@ El servidor de la isla 4 es quien atiende a los clientes HTTP y traduce al proto
 Compilación y arranque:
 
 ```bash
-cd Etapa2/Servidor&Cliente
-make server
-./server 8080 bodega.dat
+cd "Etapa2/Servidor&Cliente"
+make servidor
+./servidor 8080 bodega.dat
 ```
 
 ### 2.5 Cliente HTTP (`Client.cc`)
 
-Cliente que habla directo con el intermediario por TCP plano.
+Cliente que habla directo con el intermediario por SSL.
 
 - Menú de comandos:
   - `10` - pedir categorías
@@ -161,9 +160,9 @@ Cliente que habla directo con el intermediario por TCP plano.
 Compilación:
 
 ```bash
-cd Etapa2/Servidor&Cliente
-make client
-./Client
+cd "Etapa2/Servidor&Cliente"
+make cliente
+./cliente
 ```
 
 ---

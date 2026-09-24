@@ -1,4 +1,4 @@
-// Simulación de la primera etapa de TicAmazon (Equipo 4 - cafeteria).
+// Simulación de la segunda etapa de TicAmazon (Equipo 4 - cafeteria).
 // Tres hilos: Cliente, Intermediario y Bodega
 
 #include <thread>
