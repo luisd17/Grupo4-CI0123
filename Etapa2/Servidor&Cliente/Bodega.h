@@ -21,9 +21,8 @@ public:
     bool agregarProducto(const std::string& idCategoria, const std::string& nombreProducto, int cantidad, uint32_t precioCentavos);
     std::vector<RegistroProducto> listarProductos(const std::string& idCategoria);
 
-    //resta (o suma, si delta es positivo) cantidad a un producto ya existente.
-    //false si el producto no existe o si la resta lo dejaria negativo (sin
-    //tocar nada en ese caso). Se usa para reservar existencias.
+    //resta cantidad a un producto ya existente
+    //se usa para reservar existencias
     bool ajustarCantidad(const std::string& idCategoria, const std::string& nombreProducto, int delta);
 
 private:
