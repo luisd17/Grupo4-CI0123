@@ -1,0 +1,156 @@
+#include "ServidorProductos.h"
+#include "protocolo.h"
+
+#include <string>
+#include <vector>
+#include <sstream>
+#include <iostream>
+#include <cstring>
+#include <cstdio>
+
+ServidorProductos::ServidorProductos(const std::string& archivo) : fs_(archivo) {
+    for (auto& dirBodega : fs_.listarBodegas()) {
+        std::string nombreBodega(dirBodega.nombre, strnlen(dirBodega.nombre, sizeof(dirBodega.nombre)));
+        bodegas_.emplace_back(fs_, dirBodega.bloqueDirCategorias);
+        size_t idx = bodegas_.size() - 1;
+
+        for (auto& dirCat : bodegas_[idx].listarCategorias()) {
+            std::string nombreCategoria(dirCat.nombre, strnlen(dirCat.nombre, sizeof(dirCat.nombre)));
+            categoriaAIndiceBodega_[nombreCategoria] = idx;
+            categorias_.push_back(nombreCategoria);
+        }
+    }
+}
+
+bool ServidorProductos::tieneCategoria(const std::string& categoria) const {
+    return categoriaAIndiceBodega_.find(categoria) != categoriaAIndiceBodega_.end();
+}
+
+static std::string formatearPrecio(uint32_t centavos) {
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%.2f", centavos / 100.0);
+    return buf;
+}
+
+//arma una pagina HTML con el catalogo
+std::string ServidorProductos::generarPaginaHTML() {
+    std::lock_guard<std::mutex> lock(mtx_);
+
+    std::ostringstream html;
+    html << "<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n"
+         << "<meta charset=\"utf-8\">\n"
+         << "<title>TicAmazon - Servidor de productos</title>\n"
+         << "<style>\n"
+         << "body{font-family:sans-serif;max-width:700px;margin:2rem auto;padding:0 1rem;color:#222}\n"
+         << "h1{color:#b34700}\n"
+         << "h2{border-bottom:2px solid #eee;padding-bottom:.3rem;margin-top:2rem}\n"
+         << "table{width:100%;border-collapse:collapse;margin-top:.5rem}\n"
+         << "th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #eee}\n"
+         << "th{background:#f7f7f7}\n"
+         << ".vacio{color:#888;font-style:italic}\n"
+         << "footer{margin-top:2rem;color:#888;font-size:.85rem}\n"
+         << "</style>\n</head>\n<body>\n"
+         << "<h1>Servidor de productos &mdash; " << MI_ID << "</h1>\n"
+         << "<p>Categorias que maneja este servidor: ";
+    for (size_t i = 0; i < categorias_.size(); ++i) {
+        html << categorias_[i];
+        if (i + 1 < categorias_.size()) html << ", ";
+    }
+    html << "</p>\n";
+
+    for (auto& categoria : categorias_) {
+        html << "<h2>" << categoria << "</h2>\n";
+        size_t idx = categoriaAIndiceBodega_[categoria];
+        auto productos = bodegas_[idx].listarProductos(categoria);
+        if (productos.empty()) {
+            html << "<p class=\"vacio\">(sin productos)</p>\n";
+            continue;
+        }
+        html << "<table>\n<tr><th>Producto</th><th>Precio</th><th>Stock</th></tr>\n";
+        for (auto& p : productos) {
+            std::string nombre(p.nombre, strnlen(p.nombre, sizeof(p.nombre)));
+            char precioBuf[16];
+            snprintf(precioBuf, sizeof(precioBuf), "%.2f", p.precioCentavos / 100.0);
+            html << "<tr><td>" << nombre << "</td><td>$" << precioBuf
+                 << "</td><td>" << p.cantidad << "</td></tr>\n";
+        }
+        html << "</table>\n";
+    }
+
+    html << "<footer>Generado por " << MI_ID
+         << " &mdash; Isla 4 :)</footer>\n</body>\n</html>\n";
+    return html.str();
+}
+
+//procesa una linea de protocolo ya recibida completa 
+std::string ServidorProductos::procesarMensaje(const std::string& lineaRecibida) {
+    std::lock_guard<std::mutex> lock(mtx_);
+
+    MensajeV2 msg = parsearMensaje(lineaRecibida);
+    if (msg.tipo.empty()) return "";
+
+    //10 - REQUEST_CATEGORIES: todas las categorias, de todas las bodegas
+    if (msg.tipo == "10") {
+        std::ostringstream lista;
+        for (size_t i = 0; i < categorias_.size(); ++i) {
+            lista << categorias_[i];
+            if (i + 1 < categorias_.size()) lista << ",";
+        }
+        return construirMensaje(MI_ID, msg.origen, "11", {lista.str()});
+    }
+
+    //20 - REQUEST_PRODUCTS
+    if (msg.tipo == "20") {
+        std::string categoria = msg.campos.empty() ? "" : msg.campos[0];
+        auto it = categoriaAIndiceBodega_.find(categoria);
+        if (it == categoriaAIndiceBodega_.end()) return ""; //ninguna bodega maneja esa categoria
+
+        auto productos = bodegas_[it->second].listarProductos(categoria);
+        std::ostringstream lista;
+        for (size_t i = 0; i < productos.size(); ++i) {
+            auto& p = productos[i];
+            std::string nombre(p.nombre, strnlen(p.nombre, sizeof(p.nombre)));
+            lista << nombre << "," << formatearPrecio(p.precioCentavos) << "," << p.cantidad;
+            if (i + 1 < productos.size()) lista << ";";
+        }
+        return construirMensaje(MI_ID, msg.origen, "22",
+                                 {std::to_string(productos.size()), lista.str()});
+    }
+
+    //50 - RESERVE_STOCK -- responde siempre con 51 y la cantidad realmente
+    //reservada (puede ser 0 si no existe o no habia stock)
+    if (msg.tipo == "50") {
+        if (msg.campos.size() < 2) return "";
+        std::string nombre = msg.campos[0];
+        int cantidad;
+        try { cantidad = std::stoi(msg.campos[1]); } catch (...) { return ""; }
+
+        //ubicar el producto (y su precio) entre todas las categorias de todas las bodegas
+        double precio = 0;
+        bool existe = false;
+        std::string categoriaDueña;
+        for (auto& categoria : categorias_) {
+            size_t idx = categoriaAIndiceBodega_[categoria];
+            for (auto& p : bodegas_[idx].listarProductos(categoria)) {
+                std::string desc(p.nombre, strnlen(p.nombre, sizeof(p.nombre)));
+                if (desc == nombre) { precio = p.precioCentavos / 100.0; existe = true; categoriaDueña = categoria; break; }
+            }
+            if (existe) break;
+        }
+
+        int cantidadReservada = 0;
+        if (existe) {
+            size_t idx = categoriaAIndiceBodega_[categoriaDueña];
+            if (bodegas_[idx].ajustarCantidad(categoriaDueña, nombre, -cantidad)) {
+                cantidadReservada = cantidad;
+            }
+        }
+
+        char precioBuf[16];
+        snprintf(precioBuf, sizeof(precioBuf), "%.2f", precio);
+        return construirMensaje(MI_ID, msg.origen, "51",
+                                 {nombre, precioBuf, std::to_string(cantidadReservada)});
+    }
+
+    return "";
+}
