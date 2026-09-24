@@ -137,6 +137,7 @@ struct Producto {
     float precio;
     int stock;
     std::string descripcion;
+    std::string categoria;
 };
 
 #endif

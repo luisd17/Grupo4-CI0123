@@ -52,6 +52,7 @@ void Bodega::manejarRequestProducts( const std::string & categoria ) {
     std::ostringstream lista;
     int cantidad = 0;
     for ( const auto & p : productos_ ) {
+        if ( p.categoria != categoria ) continue;
         lista << p.nombre << "," << p.precio << "," << p.stock << ";";
         ++cantidad;
     }
