@@ -27,6 +27,11 @@ int main(int argc, char** argv) {
     std::string archivo = argv[1];
     std::string segundo = argv[2];
     Filesystem fs(archivo);
+    if (!fs.archivoValido()) {
+        std::cerr << "\"" << archivo << "\" no existe o no es un archivo valido "
+                     "(¿lo formateaste con make_fileSys / make fileSys primero?)\n";
+        return 1;
+    }
 
     if (segundo == "bodegas") {
         for (auto& b : fs.listarBodegas())
