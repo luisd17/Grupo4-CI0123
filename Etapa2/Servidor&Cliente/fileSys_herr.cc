@@ -4,6 +4,7 @@
 #include <iomanip>
 #include <cstring>
 
+// Muestra las formas de uso disponibles del programa.
 void uso(const char* prog) {
     std::cerr << "Uso:\n"
               << "  " << prog << " <archivo.dat> bodegas\n"
@@ -14,6 +15,7 @@ void uso(const char* prog) {
               << "  " << prog << " <archivo.dat> <bodega> insertar <categoria> <nombre> <cantidad> <precio_centavos>\n";
 }
 
+// Imprime los datos principales de un producto.
 void imprimirProducto(const RegistroProducto& p) {
     std::string nombre(p.nombre, strnlen(p.nombre, sizeof(p.nombre)));
     std::cout << "  " << std::left << std::setw(30) << nombre
@@ -28,12 +30,14 @@ int main(int argc, char** argv) {
     std::string segundo = argv[2];
     Filesystem fs(archivo);
 
+    // Lista todas las bodegas existentes.
     if (segundo == "bodegas") {
         for (auto& b : fs.listarBodegas())
             std::cout << std::string(b.nombre, strnlen(b.nombre, sizeof(b.nombre))) << std::endl;
         return 0;
     }
 
+    // Crea una nueva bodega.
     if (segundo == "crear-bodega") {
         if (argc < 4) { uso(argv[0]); return 1; }
         std::string nombre = argv[3];
@@ -54,12 +58,14 @@ int main(int argc, char** argv) {
     }
     Bodega bodega(fs, dirBodega.bloqueDirCategorias);
 
+    // Lista las categorias de la bodega.
     if (accion == "categorias") {
         for (auto& c : bodega.listarCategorias())
             std::cout << std::string(c.nombre, strnlen(c.nombre, sizeof(c.nombre))) << std::endl;
         return 0;
     }
 
+    // Agrega una nueva categoria a la bodega.
     if (accion == "agregar-categoria") {
         if (argc < 5) { uso(argv[0]); return 1; }
         std::string nombre = argv[4];
@@ -68,6 +74,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // Lista los productos de una categoria o de todas las categorias.
     if (accion == "listar") {
         if (argc >= 5) {
             std::string categoria = argv[4];
@@ -85,6 +92,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // Inserta un nuevo producto en una categoria.
     if (accion == "insertar") {
         if (argc < 8) { uso(argv[0]); return 1; }
         std::string categoria = argv[4];
@@ -96,6 +104,7 @@ int main(int argc, char** argv) {
         return ok ? 0 : 1;
     }
 
+    // Si la accion no coincide con ninguna opcion, muestra el uso.
     uso(argv[0]);
     return 1;
 }
