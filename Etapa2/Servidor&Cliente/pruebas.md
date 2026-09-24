@@ -16,8 +16,8 @@
 `postres` con precio y stock, confirma que agregó 2 `Flan-caramelo` al
 carrito, y la factura final muestra el total correcto (`3.20 × 2 = 6.40`).
 
-**Resultado:**verificado - la factura salió `6.40`, coincide con el
-cálculo manual.
+**Resultado:** - la factura salió `6.40`, coincide con el
+cálculo
 
 ---
 
@@ -27,42 +27,42 @@ cálculo manual.
 productos cargados (`20/reposteria` antes de insertarle nada).
 
 **Esperado:** el servidor responde `23` (`EMPTY_CATEGORY`) con un mensaje
-legible, no `22` con una lista vacía silenciosa.
+legible, no `22` con una lista vacía 
 
-**Resultado:**  verificado - el cliente mostró
+**Resultado:**   - el cliente mostró
 `"No hay productos disponibles en la categoria..."`.
 
 ---
 
-## 3. Nombre de producto largo (cerca del límite del protocolo)
+## 3. Nombre de producto largo
 
-**Por qué importa:** el diseño original de `RegistroProducto` solo tenía
+El diseño original de `RegistroProducto` solo tenía
 24 bytes para el nombre (23 caracteres usables), pero el protocolo permite
 hasta 50. Se amplió a 64 bytes por registro.
 
 **Pasos:** insertar un producto con un nombre de exactamente 50 caracteres
 (`Torta-de-chocolate-especial-para-cumpleanos-grand`), listarlo, y
-confirmar que no se truncó.
+confirmar que no se caerse.
 
-**Resultado:**  verificado - el nombre completo de 50 caracteres se
-guardó y se leyó sin truncar.
+**Resultado:**   - el nombre completo de 50 caracteres se
+guardó y se leyó sin caerse.
 
 ---
 
-## 4. Separación real entre bodegas
+## 4. Separación entre bodegas
 
 **Pasos:** crear `Bodega1` con categoría `postres` y `Bodega2` con
 categoría `bebidas`, en el mismo archivo `.dat`. Pedir `listarProductos`
 de `bebidas` usando el bloque raíz de `Bodega1`.
 
 **Esperado:** debe devolver una lista vacía - `bebidas` no existe dentro
-de `Bodega1`, aunque ambas vivan en el mismo archivo físico.
+de `Bodega1`, aunque ambas estén en el mismo archivo físico.
 
-**Resultado:**  verificado.
+**Resultado:**  .
 
 ---
 
-## 5. Tres bodegas simultáneas, agregando una en caliente
+## 5. Tres bodegas (agregando una)
 
 **Pasos:**
 ```
@@ -81,7 +81,7 @@ de `Bodega1`, aunque ambas vivan en el mismo archivo físico.
 **Esperado:** el servidor debe listar `snacks` entre las categorías al
 arrancar, y el cliente debe poder comprar `Papitas` normalmente.
 
-**Resultado:**  verificado - categorías mostradas:
+**Resultado:**   - categorías mostradas:
 `postres,caramelos,bebidas,reposteria,snacks`; factura final `4.50`.
 
 ---
@@ -98,7 +98,7 @@ nunca se abrió.
 **Esperado :** el programa debe terminar de
 inmediato con un mensaje de error, código de salida distinto de 0.
 
-**Resultado:**  verificado - imprime
+**Resultado:**   - imprime
 `"... no existe o no es un archivo valido"` y sale con código 1.
 
 ---
@@ -112,7 +112,7 @@ inmediato con un mensaje de error, código de salida distinto de 0.
 generarlo automáticamente con `openssl`, y arrancar normalmente sin
 intervención manual.
 
-**Resultado:**  verificado - el log mostró
+**Resultado:**   - el log mostró
 `"No se encontro ci0123.pem -- generando un certificado autofirmado
 nuevo..."` seguido de un arranque normal, y el cliente pudo conectarse
 por TLS sin ningún paso manual previo.
@@ -126,11 +126,11 @@ por TLS sin ningún paso manual previo.
 (el protocolo en texto plano).
 
 **Esperado:** el navegador/curl debe poder ver el catálogo sin necesitar
-ningún certificado propio (no hay autenticación mutua activada), y recibir
+ningún certificado propio, y recibir
 respuesta HTML válida.
 
-**Resultado:**  verificado - `curl -k` mostró el catálogo completo con
-las categorías de todas las bodegas. También verificado desde un
+**Resultado:**   - `curl -k` mostró el catálogo completo con
+las categorías de todas las bodegas. También  desde un
 navegador de celular y de otra computadora del laboratorio.
 
 ---
@@ -144,12 +144,12 @@ navegador de celular y de otra computadora del laboratorio.
 campo inválido señalado, no intentar procesar la categoría de todas
 formas.
 
-**Resultado:**  verificado en el escenario de ejemplo del documento de
+**Resultado:**   en el escenario de ejemplo del documento de
 protocolo (`"torta#3"` como categoría - `90/20/categoria/"torta#3"`).
 
 ---
 
-## 10. Persistencia entre corridas
+## 10. Prueba reinicio
 
 **Pasos:** agregar al carrito (lo que resta stock del archivo), cerrar el
 servidor, volver a arrancarlo, y verificar con `read_fileSys` que el
@@ -158,7 +158,7 @@ stock decrementado se mantuvo.
 **Esperado:** el cambio de stock debe sobrevivir al reinicio, porque vive
 en el archivo `.dat`, no en memoria.
 
-**Resultado:**  verificado - el stock de `Flan-caramelo` bajó de 20 a
+**Resultado:**   - el stock de `Flan-caramelo` bajó de 20 a
 18 después de una compra, y siguió en 18 en la corrida siguiente del
 servidor.
 
@@ -173,6 +173,6 @@ servidor.
 y el cliente debe indicar claramente que no se pudo agregar - sin
 reventar ni dejar el stock en un estado negativo.
 
-**Resultado:**  verificado - el cliente mostró
+**Resultado:**   - el cliente mostró
 `"No se pudo agregar (sin stock o producto no encontrado)"`, y el stock
 del producto no cambió.
