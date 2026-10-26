@@ -1,0 +1,7 @@
+g++ -std=c++17 -Wall -pthread -o make_fileSys make_fileSys.cc Bitmap.cc FileSystem.cc Bodega.cc
+g++ -std=c++17 -Wall -pthread -o servidor VSocket.cc Socket.cc SSLSocket.cc ServidorProductos.cc Server.cc Bitmap.cc FileSystem.cc Bodega.cc protocolo.cc -lssl -lcrypto
+SSLSocket.cc:15:10: fatal error: 'openssl/ssl.h' file not found
+#include <openssl/ssl.h>
+         ^~~~~~~~~~~~~~~
+1 error generated.
+make: *** [servidor] Error 1
