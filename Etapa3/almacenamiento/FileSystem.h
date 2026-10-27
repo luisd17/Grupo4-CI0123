@@ -35,6 +35,7 @@ public:
     void bloque(uint16_t numero, void* destino);
     bool bloqueOcupado(uint16_t numero);
     std::vector<uint16_t> bloquesDatos(const Inodo& ino);
+    std::vector<uint16_t> bloquesPunteros(const Inodo& ino);
 
     static std::string armarIdBodega(uint8_t isla, uint8_t servidor, uint16_t numero);
 

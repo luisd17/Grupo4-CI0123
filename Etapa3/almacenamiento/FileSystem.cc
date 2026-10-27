@@ -275,15 +275,16 @@ void FileSystem::liberarInodo(Inodo& ino) {
 // Contenido de los archivos
 // ---------------------------------------------------------------------------
 
-// cuantos bloques ocupa un archivo de ese tamano
+// cuantos bloques (datos + punteros) ocupa un archivo de ese tamano
 uint32_t FileSystem::bloquesNecesarios(uint32_t bytes) {
     uint32_t datos = (bytes + TAM_BLOQUE - 1) / TAM_BLOQUE;
     uint32_t total = datos;
+    if (datos > (uint32_t)DIRECTOS) total += 1;   // bloque indirecto
     return total;
 }
 
 // traduce el bloque logico "indice" del archivo a un bloque del disco; con
-// reservar=true pide el bloque si todavia no tiene
+// reservar=true pide los bloques (de datos o de punteros) que hagan falta
 uint16_t FileSystem::bloqueDeDatos(Inodo& ino, uint32_t indice, bool reservar) {
     if (indice < (uint32_t)DIRECTOS) {
         if (ino.directos[indice] == SIN_BLOQUE && reservar) {
@@ -291,6 +292,23 @@ uint16_t FileSystem::bloqueDeDatos(Inodo& ino, uint32_t indice, bool reservar) {
             ino.bloquesUsados++;
         }
         return ino.directos[indice];
+    }
+
+    indice -= DIRECTOS;
+    if (indice < (uint32_t)PUNTEROS_POR_BLOQUE) {
+        if (ino.indirecto == SIN_BLOQUE) {
+            if (!reservar) return SIN_BLOQUE;
+            ino.indirecto = pedirBloque();
+            ino.bloquesUsados++;
+        }
+        uint16_t punteros[PUNTEROS_POR_BLOQUE];
+        leerBloque(ino.indirecto, punteros);
+        if (punteros[indice] == SIN_BLOQUE && reservar) {
+            punteros[indice] = pedirBloque();
+            ino.bloquesUsados++;
+            escribirBloque(ino.indirecto, punteros);
+        }
+        return punteros[indice];
     }
 
     throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
@@ -317,7 +335,7 @@ std::string FileSystem::leerContenido(const Inodo& ino) {
 // escribe "datos" a partir del byte "desplazamiento", creciendo el archivo si hace falta
 void FileSystem::escribirDesde(Inodo& ino, uint32_t desplazamiento, const std::string& datos) {
     uint32_t fin = desplazamiento + (uint32_t)datos.size();
-    if ((fin + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)DIRECTOS) {
+    if ((fin + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)(DIRECTOS + PUNTEROS_POR_BLOQUE)) {
         throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
     }
     // se revisa el espacio antes de tocar nada, para no dejar el archivo a medias
@@ -353,6 +371,13 @@ void FileSystem::truncar(Inodo& ino) {
         if (ino.directos[i] != SIN_BLOQUE) liberarBloque(ino.directos[i]);
         ino.directos[i] = SIN_BLOQUE;
     }
+    if (ino.indirecto != SIN_BLOQUE) {
+        uint16_t punteros[PUNTEROS_POR_BLOQUE];
+        leerBloque(ino.indirecto, punteros);
+        for (uint16_t p : punteros) if (p != SIN_BLOQUE) liberarBloque(p);
+        liberarBloque(ino.indirecto);
+        ino.indirecto = SIN_BLOQUE;
+    }
     ino.tamano = 0;
     ino.bloquesUsados = 0;
     ino.modificado = ahora();
@@ -362,7 +387,7 @@ void FileSystem::truncar(Inodo& ino) {
 // reemplaza todo el contenido del archivo
 void FileSystem::escribirContenido(Inodo& ino, const std::string& contenido) {
     // se revisa todo antes de truncar, asi un contenido que no cabe no borra el que habia
-    if (((uint32_t)contenido.size() + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)DIRECTOS) {
+    if (((uint32_t)contenido.size() + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)(DIRECTOS + PUNTEROS_POR_BLOQUE)) {
         throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
     }
     uint32_t necesarios = bloquesNecesarios((uint32_t)contenido.size());
@@ -499,3 +524,8 @@ std::vector<uint16_t> FileSystem::bloquesDatos(const Inodo& ino) {
     return bloques;
 }
 
+std::vector<uint16_t> FileSystem::bloquesPunteros(const Inodo& ino) {
+    std::vector<uint16_t> bloques;
+    if (ino.indirecto != SIN_BLOQUE) bloques.push_back(ino.indirecto);
+    return bloques;
+}
