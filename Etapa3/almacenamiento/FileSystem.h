@@ -22,8 +22,11 @@ public:
 
     bool existe(const std::string& nombre);
     std::string crear(const std::string& nombre);   // devuelve el id asignado (I04-S1-B01)
+    void borrar(const std::string& nombre);
     std::string leer(const std::string& nombre);
     void escribir(const std::string& nombre, const std::string& contenido);
+    void anexar(const std::string& nombre, const std::string& texto);
+    std::vector<EntradaDir> listar();
     std::string idDe(const std::string& nombre);
 
     // "I04-S1": isla y servidor duenos de este disco

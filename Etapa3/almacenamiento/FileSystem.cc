@@ -515,6 +515,19 @@ std::string FileSystem::crear(const std::string& nombre) {
     return id;
 }
 
+void FileSystem::borrar(const std::string& nombre) {
+    std::vector<EntradaDir> entradas = leerDirectorio();
+    int pos = buscarEntrada(entradas, nombre);
+    if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
+
+    Inodo ino = leerInodo(entradas[pos].inodo);
+    liberarInodo(ino);
+    entradas[pos] = EntradaDir{};
+    // las entradas vacias del final se recortan, asi el directorio tambien devuelve sus bloques
+    while (!entradas.empty() && entradas.back().nombre[0] == '\0') entradas.pop_back();
+    guardarDirectorio(entradas);
+}
+
 std::string FileSystem::leer(const std::string& nombre) {
     std::vector<EntradaDir> entradas = leerDirectorio();
     int pos = buscarEntrada(entradas, nombre);
@@ -528,6 +541,22 @@ void FileSystem::escribir(const std::string& nombre, const std::string& contenid
     if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
     Inodo ino = leerInodo(entradas[pos].inodo);
     escribirContenido(ino, contenido);
+}
+
+void FileSystem::anexar(const std::string& nombre, const std::string& texto) {
+    std::vector<EntradaDir> entradas = leerDirectorio();
+    int pos = buscarEntrada(entradas, nombre);
+    if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
+    Inodo ino = leerInodo(entradas[pos].inodo);
+    escribirDesde(ino, ino.tamano, texto);
+}
+
+std::vector<EntradaDir> FileSystem::listar() {
+    std::vector<EntradaDir> ocupadas;
+    for (auto& e : leerDirectorio()) {
+        if (e.nombre[0] != '\0') ocupadas.push_back(e);
+    }
+    return ocupadas;
 }
 
 std::string FileSystem::idDe(const std::string& nombre) {
