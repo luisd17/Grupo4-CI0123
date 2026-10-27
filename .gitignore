@@ -10,6 +10,25 @@ Etapa2/cliente/cliente
 Etapa2/simulacion/simulacion
 Etapa2/almacenamiento/crear-disco
 Etapa2/almacenamiento/listar
+Etapa3/almacenamiento/mkfs
+Etapa3/almacenamiento/agregar_bodega
+Etapa3/almacenamiento/extraer_bodega
+Etapa3/almacenamiento/borrar_bodega
+Etapa3/almacenamiento/listar_fs
+Etapa3/almacenamiento/dump_fs
+Etapa3/almacenamiento/*.o
+Etapa3/Servidores&Cliente/servidorProductos
+Etapa3/Servidores&Cliente/intermediario
+Etapa3/Servidores&Cliente/cliente
+Etapa3/Servidores&Cliente/consultaIntermediario
+Etapa3/Servidores&Cliente/.pids
+Etapa3/Servidores&Cliente/*.log
+Etapa3/Servidores&Cliente/build.log
+Etapa3/Servidores&Cliente/certificados/
+Etapa3/simulacion/simulacion
+
+# discos generados con make discos
+*.dat.ci0123
 
 # discos generados (si entregan uno de ejemplo, quítenlo de aquí)
 *.img
