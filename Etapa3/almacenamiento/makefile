@@ -4,7 +4,7 @@ CXXFLAGS = -std=c++17 -Wall -Wextra -pthread
 FS_OBJ = FileSystem.o
 FS_H = Formatos.h FileSystem.h
 
-TARGETS = mkfs
+TARGETS = mkfs dump_fs
 
 all: $(TARGETS)
 
