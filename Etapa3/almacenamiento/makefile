@@ -14,7 +14,14 @@ all: $(TARGETS)
 $(TARGETS): %: %.o $(FS_OBJ)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
+# formatea fs1.dat.ci0123 (servidor 1) y fs2.dat.ci0123 (servidor 2) con sus bodegas
+discos: all
+	./crear_discos.sh
+
 clean:
 	rm -f $(TARGETS) *.o
 
-.PHONY: all clean
+distclean: clean
+	rm -f *.dat.ci0123
+
+.PHONY: all discos clean distclean
