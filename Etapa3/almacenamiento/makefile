@@ -1,8 +1,8 @@
 CXX = g++
 CXXFLAGS = -std=c++17 -Wall -Wextra -pthread
 
-FS_OBJ = FileSystem.o
-FS_H = Formatos.h FileSystem.h
+FS_OBJ = FileSystem.o Inventario.o
+FS_H = Formatos.h FileSystem.h Inventario.h
 
 TARGETS = mkfs dump_fs
 
