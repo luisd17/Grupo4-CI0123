@@ -2,6 +2,7 @@
 #define FILESYSTEM_H
 
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "Formatos.h"
@@ -12,6 +13,10 @@
 //
 // Todos los errores (disco lleno, archivo que no existe, archivo corrupto,
 // fallo de lectura) se reportan con std::runtime_error.
+//
+// Cada operacion publica toma el disco completo con un candado de archivo
+// (flock), asi el servidor de productos y las herramientas (agregar_bodega,
+// borrar_bodega...) pueden usar el mismo disco al mismo tiempo sin pisarse.
 class FileSystem {
 public:
     // crea un disco nuevo de NUM_BLOQUES_DISCO bloques, borrando lo que hubiera en esa ruta
@@ -19,6 +24,7 @@ public:
 
     // abre un disco existente; falla si no existe o si la firma no calza
     explicit FileSystem(const std::string& ruta);
+    ~FileSystem();
 
     bool existe(const std::string& nombre);
     std::string crear(const std::string& nombre);   // devuelve el id asignado (I04-S1-B01)
@@ -45,7 +51,20 @@ public:
 private:
     std::string ruta_;
     std::fstream archivo_;
+    int fdCandado_;     // descriptor aparte, solo para flock
     Superbloque sb_;
+    std::mutex mtx_;
+
+    // acceso exclusivo mientras dura el objeto: mutex entre hilos, flock entre
+    // procesos, y relee el superbloque porque otro proceso pudo cambiarlo
+    class Acceso {
+    public:
+        explicit Acceso(FileSystem& fs);
+        ~Acceso();
+    private:
+        FileSystem& fs_;
+        std::lock_guard<std::mutex> lock_;
+    };
 
     // acceso crudo a bloques
     void leerBloque(uint16_t numero, void* destino);

@@ -6,6 +6,9 @@
 #include <cstring>
 #include <ctime>
 #include <stdexcept>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 
 static uint32_t ahora() {
     return (uint32_t)std::time(nullptr);
@@ -107,7 +110,7 @@ void FileSystem::formatear(const std::string& ruta, uint8_t isla, uint8_t servid
     if (!nuevo) throw std::runtime_error("fallo escribiendo " + ruta);
 }
 
-FileSystem::FileSystem(const std::string& ruta) : ruta_(ruta) {
+FileSystem::FileSystem(const std::string& ruta) : ruta_(ruta), fdCandado_(-1) {
     archivo_.open(ruta_, std::ios::in | std::ios::out | std::ios::binary);
     if (!archivo_.is_open()) {
         throw std::runtime_error("\"" + ruta_ + "\" no existe (formatealo primero con mkfs)");
@@ -126,6 +129,29 @@ FileSystem::FileSystem(const std::string& ruta) : ruta_(ruta) {
     if (tamano < (std::streamoff)sb_.numBloques * TAM_BLOQUE) {
         throw std::runtime_error("\"" + ruta_ + "\" esta truncado: mide menos de lo que dice el superbloque");
     }
+
+    fdCandado_ = ::open(ruta_.c_str(), O_RDWR);
+    if (fdCandado_ == -1) throw std::runtime_error("no se pudo abrir \"" + ruta_ + "\" para el candado");
+}
+
+FileSystem::~FileSystem() {
+    if (fdCandado_ != -1) ::close(fdCandado_);
+}
+
+FileSystem::Acceso::Acceso(FileSystem& fs) : fs_(fs), lock_(fs.mtx_) {
+    if (flock(fs_.fdCandado_, LOCK_EX) == -1) {
+        throw std::runtime_error("no se pudo tomar el candado del disco");
+    }
+    try {
+        fs_.cargarSuperbloque();
+    } catch (...) {
+        flock(fs_.fdCandado_, LOCK_UN);   // el destructor no corre si el constructor falla
+        throw;
+    }
+}
+
+FileSystem::Acceso::~Acceso() {
+    flock(fs_.fdCandado_, LOCK_UN);
 }
 
 // ---------------------------------------------------------------------------
@@ -473,10 +499,12 @@ int FileSystem::buscarEntrada(const std::vector<EntradaDir>& entradas, const std
 // ---------------------------------------------------------------------------
 
 bool FileSystem::existe(const std::string& nombre) {
+    Acceso acceso(*this);
     return buscarEntrada(leerDirectorio(), nombre) != -1;
 }
 
 std::string FileSystem::crear(const std::string& nombre) {
+    Acceso acceso(*this);
     if (!nombreValido(nombre)) {
         throw std::runtime_error("nombre de archivo invalido: \"" + nombre + "\" (1-17 caracteres: letras, numeros, . - _)");
     }
@@ -516,6 +544,7 @@ std::string FileSystem::crear(const std::string& nombre) {
 }
 
 void FileSystem::borrar(const std::string& nombre) {
+    Acceso acceso(*this);
     std::vector<EntradaDir> entradas = leerDirectorio();
     int pos = buscarEntrada(entradas, nombre);
     if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
@@ -529,6 +558,7 @@ void FileSystem::borrar(const std::string& nombre) {
 }
 
 std::string FileSystem::leer(const std::string& nombre) {
+    Acceso acceso(*this);
     std::vector<EntradaDir> entradas = leerDirectorio();
     int pos = buscarEntrada(entradas, nombre);
     if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
@@ -536,6 +566,7 @@ std::string FileSystem::leer(const std::string& nombre) {
 }
 
 void FileSystem::escribir(const std::string& nombre, const std::string& contenido) {
+    Acceso acceso(*this);
     std::vector<EntradaDir> entradas = leerDirectorio();
     int pos = buscarEntrada(entradas, nombre);
     if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
@@ -544,6 +575,7 @@ void FileSystem::escribir(const std::string& nombre, const std::string& contenid
 }
 
 void FileSystem::anexar(const std::string& nombre, const std::string& texto) {
+    Acceso acceso(*this);
     std::vector<EntradaDir> entradas = leerDirectorio();
     int pos = buscarEntrada(entradas, nombre);
     if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
@@ -552,6 +584,7 @@ void FileSystem::anexar(const std::string& nombre, const std::string& texto) {
 }
 
 std::vector<EntradaDir> FileSystem::listar() {
+    Acceso acceso(*this);
     std::vector<EntradaDir> ocupadas;
     for (auto& e : leerDirectorio()) {
         if (e.nombre[0] != '\0') ocupadas.push_back(e);
@@ -560,6 +593,7 @@ std::vector<EntradaDir> FileSystem::listar() {
 }
 
 std::string FileSystem::idDe(const std::string& nombre) {
+    Acceso acceso(*this);
     std::vector<EntradaDir> entradas = leerDirectorio();
     int pos = buscarEntrada(entradas, nombre);
     if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
@@ -567,29 +601,34 @@ std::string FileSystem::idDe(const std::string& nombre) {
 }
 
 std::string FileSystem::idDisco() {
+    Acceso acceso(*this);
     char id[16];
     snprintf(id, sizeof(id), "I%02u-S%u", (unsigned)sb_.isla, (unsigned)sb_.servidor);
     return id;
 }
 
 Superbloque FileSystem::superbloque() {
-    cargarSuperbloque();
+    Acceso acceso(*this);
     return sb_;
 }
 
 Inodo FileSystem::inodo(uint16_t numero) {
+    Acceso acceso(*this);
     return leerInodo(numero);
 }
 
 void FileSystem::bloque(uint16_t numero, void* destino) {
+    Acceso acceso(*this);
     leerBloque(numero, destino);
 }
 
 bool FileSystem::bloqueOcupado(uint16_t numero) {
+    Acceso acceso(*this);
     return ocupado(numero);
 }
 
 std::vector<uint16_t> FileSystem::bloquesDatos(const Inodo& ino) {
+    Acceso acceso(*this);
     std::vector<uint16_t> bloques;
     Inodo copia = ino;
     uint32_t cuantos = (ino.tamano + TAM_BLOQUE - 1) / TAM_BLOQUE;
@@ -598,6 +637,7 @@ std::vector<uint16_t> FileSystem::bloquesDatos(const Inodo& ino) {
 }
 
 std::vector<uint16_t> FileSystem::bloquesPunteros(const Inodo& ino) {
+    Acceso acceso(*this);
     std::vector<uint16_t> bloques;
     if (ino.indirecto != SIN_BLOQUE) bloques.push_back(ino.indirecto);
     if (ino.dobleIndirecto != SIN_BLOQUE) {
