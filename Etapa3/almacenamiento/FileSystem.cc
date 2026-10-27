@@ -1,5 +1,7 @@
 #include "FileSystem.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -7,6 +9,29 @@
 
 static uint32_t ahora() {
     return (uint32_t)std::time(nullptr);
+}
+
+static std::string nombreDeEntrada(const EntradaDir& e) {
+    return std::string(e.nombre, strnlen(e.nombre, sizeof(e.nombre)));
+}
+
+// los nombres de archivo van en el directorio y en mensajes de las herramientas,
+// asi que se limitan a letras, numeros, punto, guion y guion bajo
+static bool nombreValido(const std::string& nombre) {
+    if (nombre.empty() || nombre.size() >= sizeof(EntradaDir::nombre)) return false;
+    for (char c : nombre) {
+        if (!(isalnum((unsigned char)c) || c == '.' || c == '-' || c == '_')) return false;
+    }
+    return true;
+}
+
+std::string FileSystem::armarIdBodega(uint8_t isla, uint8_t servidor, uint16_t numero) {
+    char id[32];
+    int largo = snprintf(id, sizeof(id), "I%02u-S%u-B%02u", (unsigned)isla, (unsigned)servidor, (unsigned)numero);
+    if (largo >= (int)sizeof(EntradaDir::id)) {
+        throw std::runtime_error(std::string("el id ") + id + " no cabe en el directorio");
+    }
+    return id;
 }
 
 // ---------------------------------------------------------------------------
@@ -199,12 +224,263 @@ void FileSystem::liberarBloque(uint16_t numero) {
 }
 
 // ---------------------------------------------------------------------------
+// I-nodos
+// ---------------------------------------------------------------------------
+
+Inodo FileSystem::leerInodo(uint16_t numero) {
+    if (numero >= sb_.numInodos) {
+        throw std::runtime_error("i-nodo " + std::to_string(numero) + " fuera de la tabla");
+    }
+    Inodo inodos[INODOS_POR_BLOQUE];
+    leerBloque(sb_.inicioInodos + numero / INODOS_POR_BLOQUE, inodos);
+    return inodos[numero % INODOS_POR_BLOQUE];
+}
+
+void FileSystem::escribirInodo(const Inodo& ino) {
+    Inodo inodos[INODOS_POR_BLOQUE];
+    uint16_t bloqueTabla = sb_.inicioInodos + ino.numero / INODOS_POR_BLOQUE;
+    leerBloque(bloqueTabla, inodos);
+    inodos[ino.numero % INODOS_POR_BLOQUE] = ino;
+    escribirBloque(bloqueTabla, inodos);
+}
+
+uint16_t FileSystem::pedirInodo(uint8_t tipo) {
+    for (uint16_t n = 1; n < sb_.numInodos; n++) {
+        Inodo ino = leerInodo(n);
+        if (ino.tipo != INODO_LIBRE) continue;
+
+        Inodo nuevo{};
+        nuevo.tipo = tipo;
+        nuevo.numero = n;
+        nuevo.creado = nuevo.modificado = ahora();
+        escribirInodo(nuevo);
+        sb_.inodosLibres--;
+        guardarSuperbloque();
+        return n;
+    }
+    throw std::runtime_error("no quedan i-nodos libres");
+}
+
+void FileSystem::liberarInodo(Inodo& ino) {
+    truncar(ino);
+    Inodo vacio{};
+    vacio.numero = ino.numero;
+    escribirInodo(vacio);
+    ino = vacio;
+    sb_.inodosLibres++;
+    guardarSuperbloque();
+}
+
+// ---------------------------------------------------------------------------
+// Contenido de los archivos
+// ---------------------------------------------------------------------------
+
+// cuantos bloques ocupa un archivo de ese tamano
+uint32_t FileSystem::bloquesNecesarios(uint32_t bytes) {
+    uint32_t datos = (bytes + TAM_BLOQUE - 1) / TAM_BLOQUE;
+    uint32_t total = datos;
+    return total;
+}
+
+// traduce el bloque logico "indice" del archivo a un bloque del disco; con
+// reservar=true pide el bloque si todavia no tiene
+uint16_t FileSystem::bloqueDeDatos(Inodo& ino, uint32_t indice, bool reservar) {
+    if (indice < (uint32_t)DIRECTOS) {
+        if (ino.directos[indice] == SIN_BLOQUE && reservar) {
+            ino.directos[indice] = pedirBloque();
+            ino.bloquesUsados++;
+        }
+        return ino.directos[indice];
+    }
+
+    throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
+}
+
+std::string FileSystem::leerContenido(const Inodo& ino) {
+    std::string contenido;
+    contenido.reserve(ino.tamano);
+    Inodo copia = ino;
+    uint32_t bloques = (ino.tamano + TAM_BLOQUE - 1) / TAM_BLOQUE;
+    for (uint32_t i = 0; i < bloques; i++) {
+        uint16_t b = bloqueDeDatos(copia, i, false);
+        if (b == SIN_BLOQUE) {
+            throw std::runtime_error("i-nodo " + std::to_string(ino.numero) + " corrupto: le falta el bloque logico " + std::to_string(i));
+        }
+        char buf[TAM_BLOQUE];
+        leerBloque(b, buf);
+        uint32_t cuantos = std::min<uint32_t>(TAM_BLOQUE, ino.tamano - i * TAM_BLOQUE);
+        contenido.append(buf, cuantos);
+    }
+    return contenido;
+}
+
+// escribe "datos" a partir del byte "desplazamiento", creciendo el archivo si hace falta
+void FileSystem::escribirDesde(Inodo& ino, uint32_t desplazamiento, const std::string& datos) {
+    uint32_t fin = desplazamiento + (uint32_t)datos.size();
+    if ((fin + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)DIRECTOS) {
+        throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
+    }
+    // se revisa el espacio antes de tocar nada, para no dejar el archivo a medias
+    uint32_t necesarios = bloquesNecesarios(std::max(fin, ino.tamano));
+    if (necesarios > (uint32_t)ino.bloquesUsados + sb_.bloquesLibres) {
+        throw std::runtime_error("disco lleno: hacen falta " + std::to_string(necesarios - ino.bloquesUsados) +
+                                 " bloques y quedan " + std::to_string(sb_.bloquesLibres));
+    }
+
+    size_t escritos = 0;
+    while (escritos < datos.size()) {
+        uint32_t posicion = desplazamiento + (uint32_t)escritos;
+        uint32_t indice = posicion / TAM_BLOQUE;
+        uint32_t offset = posicion % TAM_BLOQUE;
+        size_t cuantos = std::min<size_t>(TAM_BLOQUE - offset, datos.size() - escritos);
+
+        uint16_t b = bloqueDeDatos(ino, indice, true);
+        char buf[TAM_BLOQUE];
+        leerBloque(b, buf);
+        std::memcpy(buf + offset, datos.data() + escritos, cuantos);
+        escribirBloque(b, buf);
+        escritos += cuantos;
+    }
+
+    if (fin > ino.tamano) ino.tamano = fin;
+    ino.modificado = ahora();
+    escribirInodo(ino);
+}
+
+// devuelve todos los bloques del archivo al bitmap
+void FileSystem::truncar(Inodo& ino) {
+    for (int i = 0; i < DIRECTOS; i++) {
+        if (ino.directos[i] != SIN_BLOQUE) liberarBloque(ino.directos[i]);
+        ino.directos[i] = SIN_BLOQUE;
+    }
+    ino.tamano = 0;
+    ino.bloquesUsados = 0;
+    ino.modificado = ahora();
+    escribirInodo(ino);
+}
+
+// reemplaza todo el contenido del archivo
+void FileSystem::escribirContenido(Inodo& ino, const std::string& contenido) {
+    // se revisa todo antes de truncar, asi un contenido que no cabe no borra el que habia
+    if (((uint32_t)contenido.size() + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)DIRECTOS) {
+        throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
+    }
+    uint32_t necesarios = bloquesNecesarios((uint32_t)contenido.size());
+    if (necesarios > (uint32_t)ino.bloquesUsados + sb_.bloquesLibres) {
+        throw std::runtime_error("disco lleno: hacen falta " + std::to_string(necesarios) +
+                                 " bloques y hay " + std::to_string(ino.bloquesUsados + sb_.bloquesLibres));
+    }
+    truncar(ino);
+    escribirDesde(ino, 0, contenido);
+}
+
+// ---------------------------------------------------------------------------
+// Directorio raiz
+// ---------------------------------------------------------------------------
+
+std::vector<EntradaDir> FileSystem::leerDirectorio() {
+    Inodo raiz = leerInodo(INODO_RAIZ);
+    std::string contenido = leerContenido(raiz);
+    std::vector<EntradaDir> entradas(contenido.size() / TAM_ENTRADA_DIR);
+    if (!entradas.empty()) std::memcpy(entradas.data(), contenido.data(), entradas.size() * TAM_ENTRADA_DIR);
+    return entradas;
+}
+
+void FileSystem::guardarDirectorio(const std::vector<EntradaDir>& entradas) {
+    Inodo raiz = leerInodo(INODO_RAIZ);
+    std::string contenido(reinterpret_cast<const char*>(entradas.data()), entradas.size() * TAM_ENTRADA_DIR);
+    escribirContenido(raiz, contenido);
+}
+
+int FileSystem::buscarEntrada(const std::vector<EntradaDir>& entradas, const std::string& nombre) {
+    for (size_t i = 0; i < entradas.size(); i++) {
+        if (entradas[i].nombre[0] != '\0' && nombreDeEntrada(entradas[i]) == nombre) return (int)i;
+    }
+    return -1;
+}
+
+// ---------------------------------------------------------------------------
 // Operaciones publicas
 // ---------------------------------------------------------------------------
+
+bool FileSystem::existe(const std::string& nombre) {
+    return buscarEntrada(leerDirectorio(), nombre) != -1;
+}
+
+std::string FileSystem::crear(const std::string& nombre) {
+    if (!nombreValido(nombre)) {
+        throw std::runtime_error("nombre de archivo invalido: \"" + nombre + "\" (1-17 caracteres: letras, numeros, . - _)");
+    }
+
+    std::vector<EntradaDir> entradas = leerDirectorio();
+    if (buscarEntrada(entradas, nombre) != -1) {
+        throw std::runtime_error("ya existe un archivo llamado " + nombre);
+    }
+
+    uint16_t numInodo = pedirInodo(INODO_ARCHIVO);
+    std::string id = armarIdBodega(sb_.isla, sb_.servidor, sb_.siguienteBodega);
+
+    EntradaDir nueva{};
+    std::strncpy(nueva.nombre, nombre.c_str(), sizeof(nueva.nombre) - 1);
+    std::strncpy(nueva.id, id.c_str(), sizeof(nueva.id) - 1);
+    nueva.inodo = numInodo;
+
+    // se reutiliza una entrada borrada si hay alguna, si no el directorio crece
+    int libre = -1;
+    for (size_t i = 0; i < entradas.size(); i++) {
+        if (entradas[i].nombre[0] == '\0') { libre = (int)i; break; }
+    }
+    if (libre == -1) entradas.push_back(nueva);
+    else entradas[libre] = nueva;
+
+    try {
+        guardarDirectorio(entradas);
+    } catch (...) {
+        Inodo ino = leerInodo(numInodo);
+        liberarInodo(ino);
+        throw;
+    }
+
+    sb_.siguienteBodega++;
+    guardarSuperbloque();
+    return id;
+}
+
+std::string FileSystem::leer(const std::string& nombre) {
+    std::vector<EntradaDir> entradas = leerDirectorio();
+    int pos = buscarEntrada(entradas, nombre);
+    if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
+    return leerContenido(leerInodo(entradas[pos].inodo));
+}
+
+void FileSystem::escribir(const std::string& nombre, const std::string& contenido) {
+    std::vector<EntradaDir> entradas = leerDirectorio();
+    int pos = buscarEntrada(entradas, nombre);
+    if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
+    Inodo ino = leerInodo(entradas[pos].inodo);
+    escribirContenido(ino, contenido);
+}
+
+std::string FileSystem::idDe(const std::string& nombre) {
+    std::vector<EntradaDir> entradas = leerDirectorio();
+    int pos = buscarEntrada(entradas, nombre);
+    if (pos == -1) throw std::runtime_error("no existe el archivo " + nombre);
+    return std::string(entradas[pos].id, strnlen(entradas[pos].id, sizeof(entradas[pos].id)));
+}
+
+std::string FileSystem::idDisco() {
+    char id[16];
+    snprintf(id, sizeof(id), "I%02u-S%u", (unsigned)sb_.isla, (unsigned)sb_.servidor);
+    return id;
+}
 
 Superbloque FileSystem::superbloque() {
     cargarSuperbloque();
     return sb_;
+}
+
+Inodo FileSystem::inodo(uint16_t numero) {
+    return leerInodo(numero);
 }
 
 void FileSystem::bloque(uint16_t numero, void* destino) {
@@ -214,3 +490,12 @@ void FileSystem::bloque(uint16_t numero, void* destino) {
 bool FileSystem::bloqueOcupado(uint16_t numero) {
     return ocupado(numero);
 }
+
+std::vector<uint16_t> FileSystem::bloquesDatos(const Inodo& ino) {
+    std::vector<uint16_t> bloques;
+    Inodo copia = ino;
+    uint32_t cuantos = (ino.tamano + TAM_BLOQUE - 1) / TAM_BLOQUE;
+    for (uint32_t i = 0; i < cuantos; i++) bloques.push_back(bloqueDeDatos(copia, i, false));
+    return bloques;
+}
+

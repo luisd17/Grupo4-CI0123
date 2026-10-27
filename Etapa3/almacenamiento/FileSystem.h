@@ -3,6 +3,7 @@
 
 #include <fstream>
 #include <string>
+#include <vector>
 #include "Formatos.h"
 
 // Sistema de archivos con i-nodos guardado en un solo archivo de Linux.
@@ -19,10 +20,23 @@ public:
     // abre un disco existente; falla si no existe o si la firma no calza
     explicit FileSystem(const std::string& ruta);
 
+    bool existe(const std::string& nombre);
+    std::string crear(const std::string& nombre);   // devuelve el id asignado (I04-S1-B01)
+    std::string leer(const std::string& nombre);
+    void escribir(const std::string& nombre, const std::string& contenido);
+    std::string idDe(const std::string& nombre);
+
+    // "I04-S1": isla y servidor duenos de este disco
+    std::string idDisco();
+
     // para las herramientas que muestran la estructura del disco
     Superbloque superbloque();
+    Inodo inodo(uint16_t numero);
     void bloque(uint16_t numero, void* destino);
     bool bloqueOcupado(uint16_t numero);
+    std::vector<uint16_t> bloquesDatos(const Inodo& ino);
+
+    static std::string armarIdBodega(uint8_t isla, uint8_t servidor, uint16_t numero);
 
 private:
     std::string ruta_;
@@ -39,6 +53,25 @@ private:
     uint16_t pedirBloque();
     void liberarBloque(uint16_t numero);
     bool ocupado(uint16_t numero);
+
+    // i-nodos
+    Inodo leerInodo(uint16_t numero);
+    void escribirInodo(const Inodo& ino);
+    uint16_t pedirInodo(uint8_t tipo);
+    void liberarInodo(Inodo& ino);
+
+    // contenido de un archivo
+    uint16_t bloqueDeDatos(Inodo& ino, uint32_t indice, bool reservar);
+    std::string leerContenido(const Inodo& ino);
+    void escribirContenido(Inodo& ino, const std::string& contenido);
+    void escribirDesde(Inodo& ino, uint32_t desplazamiento, const std::string& datos);
+    void truncar(Inodo& ino);
+    static uint32_t bloquesNecesarios(uint32_t bytes);
+
+    // directorio raiz
+    std::vector<EntradaDir> leerDirectorio();
+    void guardarDirectorio(const std::vector<EntradaDir>& entradas);
+    int buscarEntrada(const std::vector<EntradaDir>& entradas, const std::string& nombre);
 };
 
 #endif
