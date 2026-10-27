@@ -4,7 +4,7 @@ CXXFLAGS = -std=c++17 -Wall -Wextra -pthread
 FS_OBJ = FileSystem.o Inventario.o
 FS_H = Formatos.h FileSystem.h Inventario.h
 
-TARGETS = mkfs dump_fs
+TARGETS = mkfs agregar_bodega extraer_bodega dump_fs
 
 all: $(TARGETS)
 
