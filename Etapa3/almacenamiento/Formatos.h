@@ -20,6 +20,8 @@ const uint16_t NUM_INODOS_DISCO = 64;
 const int BITS_POR_BLOQUE = TAM_BLOQUE * 8;                     // 2048 bloques por bloque de bitmap
 const int TAM_INODO = 64;
 const int INODOS_POR_BLOQUE = TAM_BLOQUE / TAM_INODO;           // 4
+const int TAM_ENTRADA_DIR = 32;
+const int ENTRADAS_POR_BLOQUE = TAM_BLOQUE / TAM_ENTRADA_DIR;   // 8
 const int PUNTEROS_POR_BLOQUE = TAM_BLOQUE / 2;                 // 128 numeros de bloque de 16 bits
 const int DIRECTOS = 10;
 
@@ -77,6 +79,17 @@ struct Inodo {
     char relleno[22];
 };
 
+// el contenido del directorio raiz es una lista de estas entradas
+struct EntradaDir {
+    char nombre[18];           // "bodega-1.txt", vacio si la entrada esta libre
+    char id[12];               // "I04-S1-B01": isla 04, servidor 1, bodega 01
+    uint16_t inodo;
+};
+
 #pragma pack(pop)
+
+static_assert(sizeof(Superbloque) == TAM_BLOQUE, "el superbloque debe medir un bloque");
+static_assert(sizeof(Inodo) == TAM_INODO, "el i-nodo debe medir 64 bytes");
+static_assert(sizeof(EntradaDir) == TAM_ENTRADA_DIR, "la entrada de directorio debe medir 32 bytes");
 
 #endif
