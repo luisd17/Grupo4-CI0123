@@ -280,6 +280,10 @@ uint32_t FileSystem::bloquesNecesarios(uint32_t bytes) {
     uint32_t datos = (bytes + TAM_BLOQUE - 1) / TAM_BLOQUE;
     uint32_t total = datos;
     if (datos > (uint32_t)DIRECTOS) total += 1;   // bloque indirecto
+    if (datos > (uint32_t)(DIRECTOS + PUNTEROS_POR_BLOQUE)) {
+        uint32_t resto = datos - DIRECTOS - PUNTEROS_POR_BLOQUE;
+        total += 1 + (resto + PUNTEROS_POR_BLOQUE - 1) / PUNTEROS_POR_BLOQUE;   // doble + sus indirectos
+    }
     return total;
 }
 
@@ -311,6 +315,33 @@ uint16_t FileSystem::bloqueDeDatos(Inodo& ino, uint32_t indice, bool reservar) {
         return punteros[indice];
     }
 
+    indice -= PUNTEROS_POR_BLOQUE;
+    if (indice < (uint32_t)(PUNTEROS_POR_BLOQUE * PUNTEROS_POR_BLOQUE)) {
+        if (ino.dobleIndirecto == SIN_BLOQUE) {
+            if (!reservar) return SIN_BLOQUE;
+            ino.dobleIndirecto = pedirBloque();
+            ino.bloquesUsados++;
+        }
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        leerBloque(ino.dobleIndirecto, nivel1);
+        uint32_t i1 = indice / PUNTEROS_POR_BLOQUE;
+        uint32_t i2 = indice % PUNTEROS_POR_BLOQUE;
+        if (nivel1[i1] == SIN_BLOQUE) {
+            if (!reservar) return SIN_BLOQUE;
+            nivel1[i1] = pedirBloque();
+            ino.bloquesUsados++;
+            escribirBloque(ino.dobleIndirecto, nivel1);
+        }
+        uint16_t nivel2[PUNTEROS_POR_BLOQUE];
+        leerBloque(nivel1[i1], nivel2);
+        if (nivel2[i2] == SIN_BLOQUE && reservar) {
+            nivel2[i2] = pedirBloque();
+            ino.bloquesUsados++;
+            escribirBloque(nivel1[i1], nivel2);
+        }
+        return nivel2[i2];
+    }
+
     throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
 }
 
@@ -335,7 +366,7 @@ std::string FileSystem::leerContenido(const Inodo& ino) {
 // escribe "datos" a partir del byte "desplazamiento", creciendo el archivo si hace falta
 void FileSystem::escribirDesde(Inodo& ino, uint32_t desplazamiento, const std::string& datos) {
     uint32_t fin = desplazamiento + (uint32_t)datos.size();
-    if ((fin + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)(DIRECTOS + PUNTEROS_POR_BLOQUE)) {
+    if ((fin + TAM_BLOQUE - 1) / TAM_BLOQUE > MAX_BLOQUES_ARCHIVO) {
         throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
     }
     // se revisa el espacio antes de tocar nada, para no dejar el archivo a medias
@@ -378,6 +409,19 @@ void FileSystem::truncar(Inodo& ino) {
         liberarBloque(ino.indirecto);
         ino.indirecto = SIN_BLOQUE;
     }
+    if (ino.dobleIndirecto != SIN_BLOQUE) {
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        leerBloque(ino.dobleIndirecto, nivel1);
+        for (uint16_t p1 : nivel1) {
+            if (p1 == SIN_BLOQUE) continue;
+            uint16_t nivel2[PUNTEROS_POR_BLOQUE];
+            leerBloque(p1, nivel2);
+            for (uint16_t p2 : nivel2) if (p2 != SIN_BLOQUE) liberarBloque(p2);
+            liberarBloque(p1);
+        }
+        liberarBloque(ino.dobleIndirecto);
+        ino.dobleIndirecto = SIN_BLOQUE;
+    }
     ino.tamano = 0;
     ino.bloquesUsados = 0;
     ino.modificado = ahora();
@@ -387,7 +431,7 @@ void FileSystem::truncar(Inodo& ino) {
 // reemplaza todo el contenido del archivo
 void FileSystem::escribirContenido(Inodo& ino, const std::string& contenido) {
     // se revisa todo antes de truncar, asi un contenido que no cabe no borra el que habia
-    if (((uint32_t)contenido.size() + TAM_BLOQUE - 1) / TAM_BLOQUE > (uint32_t)(DIRECTOS + PUNTEROS_POR_BLOQUE)) {
+    if (((uint32_t)contenido.size() + TAM_BLOQUE - 1) / TAM_BLOQUE > MAX_BLOQUES_ARCHIVO) {
         throw std::runtime_error("el archivo supera el tamano maximo de un i-nodo");
     }
     uint32_t necesarios = bloquesNecesarios((uint32_t)contenido.size());
@@ -527,5 +571,11 @@ std::vector<uint16_t> FileSystem::bloquesDatos(const Inodo& ino) {
 std::vector<uint16_t> FileSystem::bloquesPunteros(const Inodo& ino) {
     std::vector<uint16_t> bloques;
     if (ino.indirecto != SIN_BLOQUE) bloques.push_back(ino.indirecto);
+    if (ino.dobleIndirecto != SIN_BLOQUE) {
+        bloques.push_back(ino.dobleIndirecto);
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        leerBloque(ino.dobleIndirecto, nivel1);
+        for (uint16_t p : nivel1) if (p != SIN_BLOQUE) bloques.push_back(p);
+    }
     return bloques;
 }
