@@ -32,6 +32,15 @@ public:
     // (puede ser menos que lo pedido, o 0 si no existe o no hay stock)
     int reservar(const std::string& producto, int cantidad, Producto* encontrado = nullptr);
 
+    // regresa al stock unidades que se habian reservado y no se compraron
+    bool devolver(const std::string& producto, int cantidad);
+
+    // guarda una bodega nueva a partir de un texto con lineas
+    // "categoria,producto,cantidad,precio" (o con el id de bodega adelante);
+    // devuelve el id asignado y deja en "cantidadProductos" cuantas lineas se cargaron
+    std::string importarBodega(const std::string& archivo, const std::string& texto, int& cantidadProductos);
+    std::string exportarBodega(const std::string& archivo);
+
     static bool parsearLinea(const std::string& linea, Producto& p);
     static std::string armarLinea(const Producto& p);
     static bool categoriaValida(const std::string& categoria);

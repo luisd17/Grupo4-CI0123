@@ -145,3 +145,72 @@ int Inventario::reservar(const std::string& producto, int cantidad, Producto* en
     modificarCantidad(producto, -cantidad, reservado, encontrado);
     return reservado;
 }
+
+bool Inventario::devolver(const std::string& producto, int cantidad) {
+    if (cantidad <= 0) return false;
+    std::lock_guard<std::mutex> lock(mtx_);
+    int devuelto = 0;
+    return modificarCantidad(producto, cantidad, devuelto, nullptr);
+}
+
+std::string Inventario::importarBodega(const std::string& archivo, const std::string& texto, int& cantidadProductos) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (fs_.existe(archivo)) throw std::runtime_error("ya hay una bodega llamada " + archivo + " en el disco");
+
+    // los nombres de producto no se pueden repetir en el disco, porque el
+    // mensaje 50 (RESERVE_STOCK) solo trae el nombre
+    std::set<std::string> usados;
+    for (auto& otra : bodegas()) {
+        for (auto& p : productosDeBodega(otra)) usados.insert(aMinusculas(p.nombre));
+    }
+
+    std::vector<Producto> productos;
+    std::istringstream entrada(texto);
+    std::string linea;
+    int numeroLinea = 0;
+    while (std::getline(entrada, linea)) {
+        numeroLinea++;
+        if (!linea.empty() && linea.back() == '\r') linea.pop_back();
+        if (linea.empty() || linea[0] == '#') continue;
+
+        auto campos = separar(linea, ',');
+        if (campos.size() == 5) campos.erase(campos.begin());   // traia el id de otra bodega
+        std::string error;
+        if (campos.size() != 4) error = "se esperaban 4 campos: categoria,producto,cantidad,precio";
+        else if (!categoriaValida(campos[0])) error = "categoria invalida \"" + campos[0] + "\" (3-20 letras)";
+        else if (!productoValido(campos[1])) error = "producto invalido \"" + campos[1] + "\" (1-50 letras, numeros o -)";
+        else if (!soloDigitos(campos[2], 5)) error = "cantidad invalida \"" + campos[2] + "\" (0-99999)";
+        else if (!soloDigitos(campos[3], 9)) error = "precio invalido \"" + campos[3] + "\" (en centavos, sin punto)";
+        else if (!usados.insert(aMinusculas(campos[1])).second) error = "el producto \"" + campos[1] + "\" ya existe en el disco";
+        if (!error.empty()) {
+            throw std::runtime_error("linea " + std::to_string(numeroLinea) + ": " + error);
+        }
+
+        Producto p;
+        p.categoria = campos[0];
+        p.nombre = campos[1];
+        p.cantidad = std::stoi(campos[2]);
+        p.precioCentavos = (uint32_t)std::stoul(campos[3]);
+        productos.push_back(p);
+    }
+    if (productos.empty()) throw std::runtime_error("el archivo no tiene productos");
+
+    std::string id = fs_.crear(archivo);
+    std::string contenido;
+    for (auto& p : productos) {
+        p.bodega = id;
+        contenido += armarLinea(p);
+    }
+    try {
+        fs_.escribir(archivo, contenido);
+    } catch (...) {
+        fs_.borrar(archivo);   // no dejar una bodega vacia si el disco se lleno
+        throw;
+    }
+    cantidadProductos = (int)productos.size();
+    return id;
+}
+
+std::string Inventario::exportarBodega(const std::string& archivo) {
+    return fs_.leer(archivo);
+}
