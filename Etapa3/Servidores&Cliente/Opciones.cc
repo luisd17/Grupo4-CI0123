@@ -22,7 +22,7 @@ std::string argumentoSuelto(int argc, char* argv[], int cual) {
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
         if (arg.rfind("--", 0) == 0) {
-            // las opciones con valor se saltan junto con su valor; --ayuda no lleva valor
+            //las opciones con valor se saltan junto a su valor, --ayuda no lleva
             if (arg != "--ayuda") i++;
             continue;
         }

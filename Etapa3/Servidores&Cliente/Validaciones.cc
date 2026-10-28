@@ -11,7 +11,7 @@ static bool esDigitos(const std::string& s, size_t desde, size_t hasta) {
     return true;
 }
 
-// ^(CLI|INT|SERV)_[0-9]{2}$
+//^(CLI|INT|SERV)_[0-9]{2}$
 bool validarOrigenDestino(const std::string& s) {
     size_t guion = s.find('_');
     if (guion == std::string::npos || s.size() != guion + 3) return false;

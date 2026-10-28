@@ -3,6 +3,7 @@
 #include <stdexcept>
 #include <cstdio>
 
+//ORIGEN|DESTINO/TIPO/campo/campo
 std::string construirMensaje(const std::string& origen, const std::string& destino,
                               int tipo, const std::vector<std::string>& campos) {
     std::ostringstream oss;
@@ -11,6 +12,7 @@ std::string construirMensaje(const std::string& origen, const std::string& desti
     return oss.str();
 }
 
+//separa el texto en origen, destino, tipo y campos
 Mensaje parsearMensaje(const std::string& texto) {
     Mensaje msg;
 
@@ -46,18 +48,21 @@ Mensaje parsearMensaje(const std::string& texto) {
     return msg;
 }
 
+//numero - SERV_NN
 std::string idServidor(int numero) {
     char id[16];
     snprintf(id, sizeof(id), "SERV_%02d", numero);
     return id;
 }
 
+//centavos - texto con dos decimales
 std::string precioATexto(uint32_t centavos) {
     char buf[16];
     snprintf(buf, sizeof(buf), "%u.%02u", centavos / 100, centavos % 100);
     return buf;
 }
 
+//cambia % / | ; por su codigo %XX
 std::string codificarCampo(const std::string& texto) {
     std::string salida;
     for (char c : texto) {
@@ -72,6 +77,7 @@ std::string codificarCampo(const std::string& texto) {
     return salida;
 }
 
+//regresa los codigos %XX a su caracter
 std::string decodificarCampo(const std::string& texto) {
     std::string salida;
     for (size_t i = 0; i < texto.size(); i++) {
