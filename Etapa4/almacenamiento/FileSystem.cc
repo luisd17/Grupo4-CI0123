@@ -270,6 +270,139 @@ bool FileSystem::bloqueOcupado(uint16_t numero) {
 }
 
 // ---------------------------------------------------------------------------
+// Cadenas de trozos: el contenido de un archivo
+// ---------------------------------------------------------------------------
+//
+// Un archivo ocupa uno o mas bloques. Cada bloque son 8 trozos; cada trozo
+// lleva 30 bytes del archivo y un puntero al trozo donde sigue. Dentro de un
+// bloque los trozos se llenan en orden, y el ultimo trozo del bloque apunta al
+// primero del siguiente bloque del archivo. El puntero 0 es el final. Los bytes
+// de datos que sobran en el ultimo trozo se rellenan con 0, por eso el
+// contenido no puede tener bytes nulos.
+
+// el archivo vacio tambien usa un trozo, para tener donde anotar su principio
+uint32_t FileSystem::trozosNecesarios(uint32_t bytes) {
+    uint32_t trozos = (bytes + DATOS_TROZO - 1) / DATOS_TROZO;
+    return trozos == 0 ? 1 : trozos;
+}
+
+uint32_t FileSystem::bloquesNecesarios(uint32_t bytes) {
+    return (trozosNecesarios(bytes) + TROZOS_POR_BLOQUE - 1) / TROZOS_POR_BLOQUE;
+}
+
+uint16_t FileSystem::punteroTrozo(uint16_t bloque, int trozo) {
+    return (uint16_t)((bloque << BITS_TROZO) | trozo);
+}
+
+// guarda el contenido en bloques nuevos y devuelve el primero
+uint16_t FileSystem::escribirCadena(const std::string& contenido) {
+    if (contenido.find('\0') != std::string::npos) {
+        throw std::runtime_error("el contenido tiene bytes nulos, el sistema de archivos solo guarda texto");
+    }
+    uint32_t tamano = (uint32_t)contenido.size();
+    uint32_t bloquesNecesitados = bloquesNecesarios(tamano);
+    uint32_t trozos = trozosNecesarios(tamano);
+    if (bloquesNecesitados > sb_.bloquesLibres) {
+        throw std::runtime_error("disco lleno: hacen falta " + std::to_string(bloquesNecesitados) +
+                                 " bloques y quedan " + std::to_string(sb_.bloquesLibres));
+    }
+
+    std::vector<uint16_t> bloques;
+    try {
+        for (uint32_t i = 0; i < bloquesNecesitados; i++) bloques.push_back(pedirBloque());
+    } catch (...) {
+        for (uint16_t b : bloques) liberarBloque(b);
+        throw;
+    }
+
+    for (uint32_t i = 0; i < bloquesNecesitados; i++) {
+        Trozo bloque[TROZOS_POR_BLOQUE] = {};
+        for (int j = 0; j < TROZOS_POR_BLOQUE; j++) {
+            uint32_t k = i * TROZOS_POR_BLOQUE + j;   // numero de trozo dentro del archivo
+            if (k >= trozos) break;
+            uint32_t desde = k * DATOS_TROZO;
+            if (desde < tamano) {
+                std::memcpy(bloque[j].datos, contenido.data() + desde, std::min<uint32_t>(DATOS_TROZO, tamano - desde));
+            }
+            bloque[j].sig = (k + 1 < trozos)
+                          ? punteroTrozo(bloques[(k + 1) / TROZOS_POR_BLOQUE], (int)((k + 1) % TROZOS_POR_BLOQUE))
+                          : SIN_TROZO;
+        }
+        escribirBloque(bloques[i], bloque);
+    }
+    return bloques[0];
+}
+
+// sigue la cadena desde el primer trozo del bloque dado; con soloPrimerRenglon
+// se detiene en cuanto ya leyo un salto de linea (para leer solo el encabezado)
+std::string FileSystem::leerCadena(uint16_t primerBloque, bool soloPrimerRenglon) {
+    std::string contenido;
+    uint16_t p = punteroTrozo(primerBloque, 0);
+    uint32_t pasos = 0;
+    const uint32_t maximo = (uint32_t)sb_.numBloques * TROZOS_POR_BLOQUE;
+    Trozo bloque[TROZOS_POR_BLOQUE];
+    int cargado = -1;
+
+    while (p != SIN_TROZO) {
+        uint16_t b = p >> BITS_TROZO;
+        int t = p & (TROZOS_POR_BLOQUE - 1);
+        if (++pasos > maximo) {
+            throw std::runtime_error("archivo corrupto: la cadena que empieza en el bloque " +
+                                     std::to_string(primerBloque) + " da vueltas");
+        }
+        if (b < sb_.inicioDatos || b >= sb_.numBloques) {
+            throw std::runtime_error("archivo corrupto: la cadena que empieza en el bloque " +
+                                     std::to_string(primerBloque) + " apunta al bloque " + std::to_string(b));
+        }
+        if (b != cargado) {
+            leerBloque(b, bloque);
+            cargado = b;
+        }
+        size_t util = strnlen(bloque[t].datos, DATOS_TROZO);
+        contenido.append(bloque[t].datos, util);
+        if (util < (size_t)DATOS_TROZO) break;     // el relleno de ceros marca el final
+        if (soloPrimerRenglon && contenido.find('\n') != std::string::npos) break;
+        p = bloque[t].sig;
+    }
+    return contenido;
+}
+
+// los bloques por donde pasa la cadena, en orden y sin repetir seguidos
+std::vector<uint16_t> FileSystem::bloquesDeCadena(uint16_t primerBloque) {
+    std::vector<uint16_t> bloques;
+    uint16_t p = punteroTrozo(primerBloque, 0);
+    uint32_t pasos = 0;
+    const uint32_t maximo = (uint32_t)sb_.numBloques * TROZOS_POR_BLOQUE;
+    Trozo bloque[TROZOS_POR_BLOQUE];
+    int cargado = -1;
+
+    while (p != SIN_TROZO) {
+        uint16_t b = p >> BITS_TROZO;
+        int t = p & (TROZOS_POR_BLOQUE - 1);
+        if (++pasos > maximo) {
+            throw std::runtime_error("archivo corrupto: la cadena que empieza en el bloque " +
+                                     std::to_string(primerBloque) + " da vueltas");
+        }
+        if (b < sb_.inicioDatos || b >= sb_.numBloques) {
+            throw std::runtime_error("archivo corrupto: la cadena que empieza en el bloque " +
+                                     std::to_string(primerBloque) + " apunta al bloque " + std::to_string(b));
+        }
+        if (b != cargado) {
+            leerBloque(b, bloque);
+            cargado = b;
+        }
+        if (bloques.empty() || bloques.back() != b) bloques.push_back(b);
+        p = bloque[t].sig;
+    }
+    return bloques;
+}
+
+// devuelve todos los bloques de la cadena al bitmap
+void FileSystem::liberarCadena(uint16_t primerBloque) {
+    for (uint16_t b : bloquesDeCadena(primerBloque)) liberarBloque(b);
+}
+
+// ---------------------------------------------------------------------------
 // Pendiente: se implementa en las etapas siguientes
 // ---------------------------------------------------------------------------
 
