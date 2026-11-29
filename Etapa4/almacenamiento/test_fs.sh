@@ -2,8 +2,9 @@
 # Uso: ./test_fs.sh
 #
 # compila las herramientas, crea los dos discos y prueba el sistema de
-# archivos: ids, listados, extraer/agregar, borrar, errores, disco lleno y
-# archivos grandes que usan el indirecto doble.
+# archivos: ids, listados, extraer/agregar, borrar, errores, disco lleno,
+# archivos grandes (cadenas de cientos de bloques) y un directorio con mas de
+# 126 bodegas, que usa el puntero indirecto.
 
 set -u
 cd "$(dirname "$0")"
@@ -108,9 +109,11 @@ head -3000 "$TMP/enorme.txt" > "$TMP/grande.txt"
 ./mkfs "$TMP/grande.dat" 4 5 > /dev/null
 INICIAL=$(libres "$TMP/grande.dat")
 SALIDA=$(./agregar_bodega "$TMP/grande.dat" "$TMP/grande.txt" 2>&1)
-verificar "3000 productos en una bodega (pasa al indirecto doble)" "(3000 productos)" "$SALIDA"
+verificar "3000 productos en una bodega (cadena de cientos de bloques)" "(3000 productos)" "$SALIDA"
+SALIDA=$(./dump_fs "$TMP/grande.dat" trozos grande.txt 1)
+verificar "los trozos de la bodega grande se enlazan uno con otro" "| 5.1" "$SALIDA"
 SALIDA=$(./dump_fs "$TMP/grande.dat")
-verificar "el i-nodo muestra sus bloques de punteros" "punteros:" "$SALIDA"
+verificar "la cadena de la bodega grande ocupa un rango de bloques" "cadena: 5-" "$SALIDA"
 SALIDA=$(./listar_fs "$TMP/grande.dat" pruebas | head -1)
 verificar "se leen los 3000 de vuelta" "3000 producto(s)" "$SALIDA"
 ./borrar_bodega "$TMP/grande.dat" grande.txt > /dev/null
@@ -128,6 +131,25 @@ SALIDA=$(./listar_fs "$TMP/compartido.dat")
 verificar "6 procesos agregando a la vez: no se pierde ninguna bodega" "6 bodega(s), 1 categoria(s), 240 producto(s)" "$SALIDA"
 SALIDA=$(./dump_fs "$TMP/compartido.dat")
 verificar "los ids siguen siendo unicos (B01..B06)" "siguiente id de bodega: I04-S6-B07" "$SALIDA"
+
+echo ""
+echo "--- 7. Directorio con mas de 126 bodegas (puntero indirecto) ---"
+./mkfs "$TMP/muchas.dat" 4 7 > /dev/null
+VACIO=$(libres "$TMP/muchas.dat")
+for i in $(seq 1 130); do
+    echo "pruebas,Prod-$i,5,100" > "$TMP/m$i.txt"
+    ./agregar_bodega "$TMP/muchas.dat" "$TMP/m$i.txt" > /dev/null 2>&1
+done
+SALIDA=$(./listar_fs "$TMP/muchas.dat")
+verificar "130 bodegas en un disco: ninguna se pierde" "130 bodega(s), 1 categoria(s), 130 producto(s)" "$SALIDA"
+SALIDA=$(./dump_fs "$TMP/muchas.dat")
+verificar "la bodega 130 esta en la posicion 129 (ya paso a los indirectos)" "129   m130.txt" "$SALIDA"
+verificar "el directorio usa un bloque de punteros indirecto" "bloques: 4," "$SALIDA"
+for i in $(seq 1 130); do ./borrar_bodega "$TMP/muchas.dat" "m$i.txt" > /dev/null 2>&1; done
+DESPUES=$(libres "$TMP/muchas.dat")
+verificar "borrar las 130 devuelve todos los bloques, tambien el indirecto ($VACIO)" "$VACIO" "$DESPUES"
+SALIDA=$(./dump_fs "$TMP/muchas.dat")
+verificar "el directorio vuelve a usar solo el bloque 4" "bloques: 4" "$SALIDA"
 
 echo ""
 echo "------------------------------------"

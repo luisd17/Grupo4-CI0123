@@ -8,9 +8,11 @@
 #include <vector>
 #include "FileSystem.h"
 
-// Muestra la estructura interna del disco: superbloque, bitmap, i-nodos con
-// sus bloques y el directorio. Con "bloque N" muestra ese bloque en hexadecimal.
-// Uso: dump_fs <disco> [bloque N]
+// Muestra la estructura interna del disco: superbloque, bitmap, directorio (el
+// i-nodo del bloque 4) y la cadena de bloques de cada archivo. Con "bloque N"
+// muestra ese bloque en hexadecimal y con "trozos <archivo>" sigue los punteros
+// de sus trozos.
+// Uso: dump_fs <disco> [bloque N | trozos <archivo> [bloques]]
 
 // "19-26, 30, 41-43" en lugar de la lista completa
 // junta los numeros de bloque consecutivos en rangos; si la lista esta vacia devuelve "-"
@@ -53,10 +55,41 @@ static void volcarBloque(FileSystem& fs, uint16_t numero) {
     }
 }
 
+// sigue la cadena de un archivo trozo por trozo: de cada uno muestra donde esta (bloque.trozo),
+// los 30 bytes de datos y el puntero donde sigue; solo se muestran los primeros bloques
+static void volcarTrozos(FileSystem& fs, const std::string& nombre, size_t maxBloques) {
+    std::vector<uint16_t> bloques = fs.bloquesDeArchivo(nombre);
+    std::cout << "Archivo " << nombre << " (" << fs.idDe(nombre) << "): " << bloques.size() << " bloques, cadena "
+              << rangos(bloques) << "\n"
+              << "  trozo   datos (30 bytes)                        siguiente\n";
+    for (size_t i = 0; i < bloques.size() && i < maxBloques; i++) {
+        Trozo trozos[TROZOS_POR_BLOQUE];
+        fs.bloque(bloques[i], trozos);
+        for (int t = 0; t < TROZOS_POR_BLOQUE; t++) {
+            // los saltos de linea se muestran como \n para que el trozo quepa en una sola fila
+            std::string texto;
+            for (int k = 0; k < DATOS_TROZO; k++) {
+                char c = trozos[t].datos[k];
+                if (c == '\n') texto += "\\n";
+                else if (isprint((unsigned char)c)) texto += c;
+                else if (c == '\0') texto += '.';
+                else texto += '?';
+            }
+            std::string siguiente = trozos[t].sig == SIN_TROZO ? "fin"
+                : std::to_string(trozos[t].sig >> BITS_TROZO) + "." + std::to_string(trozos[t].sig & (TROZOS_POR_BLOQUE - 1));
+            std::cout << "  " << std::left << std::setw(7) << (std::to_string(bloques[i]) + "." + std::to_string(t))
+                      << " |" << std::setw(34) << texto << "| " << siguiente << "\n";
+        }
+    }
+    if (bloques.size() > maxBloques) std::cout << "  ... (" << bloques.size() - maxBloques << " bloques mas)\n";
+}
+
 int main(int argc, char** argv) {
-    // se acepta solo el disco, o el disco seguido de "bloque" y un numero
-    if (argc != 2 && !(argc == 4 && std::string(argv[2]) == "bloque")) {
-        std::cerr << "Uso: " << argv[0] << " <disco> [bloque N]\n";
+    // se acepta solo el disco, o el disco seguido de "bloque" y un numero, o de "trozos" y un archivo
+    bool pideBloque = argc == 4 && std::string(argv[2]) == "bloque";
+    bool pideTrozos = (argc == 4 || argc == 5) && std::string(argv[2]) == "trozos";
+    if (argc != 2 && !pideBloque && !pideTrozos) {
+        std::cerr << "Uso: " << argv[0] << " <disco> [bloque N | trozos <archivo> [bloques]]\n";
         return 1;
     }
 
@@ -64,8 +97,14 @@ int main(int argc, char** argv) {
         FileSystem fs(argv[1]);
 
         // con "bloque N" solo se muestra ese bloque y termina
-        if (argc == 4) {
+        if (pideBloque) {
             volcarBloque(fs, (uint16_t)std::stoi(argv[3]));
+            return 0;
+        }
+
+        // con "trozos archivo" se sigue la cadena del archivo y termina
+        if (pideTrozos) {
+            volcarTrozos(fs, argv[3], argc == 5 ? (size_t)std::stoi(argv[4]) : 2);
             return 0;
         }
 
@@ -78,9 +117,9 @@ int main(int argc, char** argv) {
                   << "  creado " << fecha(sb.creado) << "\n"
                   << "  " << sb.numBloques << " bloques x " << sb.tamBloque << " B, libres " << sb.bloquesLibres << "\n"
                   << "  bitmap en bloque(s) " << sb.inicioBitmap << "-" << sb.inicioBitmap + sb.bloquesBitmap - 1 << "\n"
-                  << "  i-nodos en bloques " << sb.inicioInodos << "-" << sb.inicioInodos + sb.bloquesInodos - 1
-                  << " (" << sb.numInodos << " i-nodos, libres " << sb.inodosLibres << ")\n"
-                  << "  datos desde el bloque " << sb.inicioDatos << "\n"
+                  << "  bloques " << sb.inicioBitmap + sb.bloquesBitmap << "-" << sb.bloqueDirectorio - 1 << " reservados\n"
+                  << "  directorio (i-nodo) en el bloque " << sb.bloqueDirectorio << "\n"
+                  << "  archivos desde el bloque " << sb.inicioDatos << "\n"
                   << "  siguiente id de bodega: "
                   << FileSystem::armarIdBodega(sb.isla, sb.servidor, sb.siguienteBodega) << "\n";
 
@@ -89,29 +128,26 @@ int main(int argc, char** argv) {
         for (uint16_t b = 0; b < sb.numBloques; b++) if (fs.bloqueOcupado(b)) ocupados.push_back(b);
         std::cout << "\n== Bitmap ==\n  ocupados (" << ocupados.size() << "): " << rangos(ocupados) << "\n";
 
-        // cada i-nodo ocupado con su tipo, tamano, bloques usados, fecha y bloques de datos
-        std::cout << "\n== I-nodos en uso ==\n";
-        for (uint16_t n = 0; n < sb.numInodos; n++) {
-            Inodo ino = fs.inodo(n);
-            if (ino.tipo == INODO_LIBRE) continue;
-            std::cout << "  i-nodo " << std::setw(3) << n << "  "
-                      << (ino.tipo == INODO_DIRECTORIO ? "directorio" : "archivo   ")
-                      << "  " << std::setw(6) << ino.tamano << " B  " << std::setw(3) << ino.bloquesUsados << " bloques"
-                      << "  modificado " << fecha(ino.modificado) << "\n"
-                      << "      datos:    " << rangos(fs.bloquesDatos(ino)) << "\n";
-            // los bloques de punteros solo se muestran si el archivo usa el indirecto o el doble indirecto
-            if (ino.indirecto != SIN_BLOQUE || ino.dobleIndirecto != SIN_BLOQUE) {
-                std::cout << "      punteros: " << rangos(fs.bloquesPunteros(ino))
-                          << " (indirecto " << ino.indirecto << ", doble " << ino.dobleIndirecto << ")\n";
-            }
+        // el directorio es un solo i-nodo: se muestra el bloque 4 y los bloques de punteros que use
+        std::cout << "\n== Directorio (i-nodo en el bloque " << sb.bloqueDirectorio << ") ==\n"
+                  << "  " << DIRECTOS << " punteros directos + indirecto + doble indirecto; bloques: "
+                  << rangos(fs.bloquesDirectorio()) << "\n"
+                  << "  " << std::left << std::setw(6) << "pos" << std::setw(18) << "nombre" << std::setw(12) << "id"
+                  << "primer bloque\n";
+        std::vector<EntradaDir> archivos = fs.listar();
+        for (auto& e : archivos) {
+            std::cout << "  " << std::setw(6) << e.indice << std::setw(18) << std::string(e.nombre, strnlen(e.nombre, sizeof(e.nombre)))
+                      << std::setw(12) << std::string(e.id, strnlen(e.id, sizeof(e.id))) << e.bloque << "\n";
         }
 
-        // entradas ocupadas del directorio con su nombre, id e i-nodo
-        std::cout << "\n== Directorio (i-nodo 0) ==\n"
-                  << "  " << std::left << std::setw(18) << "nombre" << std::setw(12) << "id" << "i-nodo\n";
-        for (auto& e : fs.listar()) {
-            std::cout << "  " << std::setw(18) << std::string(e.nombre, strnlen(e.nombre, sizeof(e.nombre)))
-                      << std::setw(12) << std::string(e.id, strnlen(e.id, sizeof(e.id))) << e.inodo << "\n";
+        // de cada archivo el tamano del contenido, cuantos bloques usa y por cuales pasa su cadena
+        std::cout << "\n== Archivos ==\n";
+        for (auto& e : archivos) {
+            std::string nombre(e.nombre, strnlen(e.nombre, sizeof(e.nombre)));
+            std::vector<uint16_t> bloques = fs.bloquesDeArchivo(nombre);
+            std::cout << "  " << std::left << std::setw(18) << nombre << std::right << std::setw(6) << fs.tamano(nombre) << " B  "
+                      << std::setw(3) << bloques.size() << " bloques\n"
+                      << "      cadena: " << rangos(bloques) << "\n";
         }
     // cualquier error del sistema de archivos se muestra y el programa termina con 1
     } catch (const std::exception& e) {

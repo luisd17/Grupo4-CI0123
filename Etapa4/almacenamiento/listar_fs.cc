@@ -47,12 +47,13 @@ int main(int argc, char** argv) {
         int totalProductos = 0;
         for (auto& e : fs.listar()) {
             std::string nombre(e.nombre, strnlen(e.nombre, sizeof(e.nombre)));
-            Inodo ino = fs.inodo(e.inodo);
+            // el tamano es el del contenido, sin el encabezado que guarda el sistema de archivos
+            uint32_t tamano = fs.tamano(nombre);
             size_t cantidad = inventario.productosDeBodega(nombre).size();
             totalProductos += (int)cantidad;
             std::cout << "  " << std::left << std::setw(18) << nombre << std::setw(12)
                       << std::string(e.id, strnlen(e.id, sizeof(e.id)))
-                      << cantidad << " productos, i-nodo " << e.inodo << ", " << ino.tamano << " bytes\n";
+                      << cantidad << " productos, bloque " << e.bloque << ", " << tamano << " bytes\n";
         }
 
         auto categorias = inventario.categorias();
