@@ -26,10 +26,10 @@ int main(int argc, char** argv) {
         std::cout << "Disco " << fs.idDisco() << " creado en " << ruta << "\n"
                   << "  " << sb.numBloques << " bloques de " << sb.tamBloque << " bytes ("
                   << sb.numBloques * sb.tamBloque / 1024 << " KB)\n"
-                  << "  bitmap: bloque " << sb.inicioBitmap << "\n"
-                  << "  i-nodos: bloques " << sb.inicioInodos << "-" << sb.inicioInodos + sb.bloquesInodos - 1
-                  << " (" << sb.numInodos << " i-nodos)\n"
-                  << "  datos desde el bloque " << sb.inicioDatos << ", " << sb.bloquesLibres << " bloques libres\n";
+                  << "  bitmap: bloque " << sb.inicioBitmap << ", bloques 2-3 reservados\n"
+                  << "  directorio (i-nodo): bloque " << sb.bloqueDirectorio
+                  << " (" << DIRECTOS << " directos + indirecto + doble indirecto)\n"
+                  << "  archivos desde el bloque " << sb.inicioDatos << ", " << sb.bloquesLibres << " bloques libres\n";
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << "\n";
         return 1;
