@@ -403,6 +403,154 @@ void FileSystem::liberarCadena(uint16_t primerBloque) {
 }
 
 // ---------------------------------------------------------------------------
+// Directorio: el bloque 4 es un i-nodo
+// ---------------------------------------------------------------------------
+//
+// 126 punteros directos, 1 indirecto y 1 doble indirecto. Cada puntero util
+// guarda el primer bloque de un archivo; 0 es una posicion libre. Los bloques
+// de punteros se piden cuando hacen falta y se devuelven cuando quedan vacios.
+
+static bool todoCero(const uint16_t* punteros) {
+    for (int i = 0; i < PUNTEROS_POR_BLOQUE; i++) if (punteros[i] != 0) return false;
+    return true;
+}
+
+uint16_t FileSystem::dirObtener(uint32_t indice) {
+    uint16_t dir[PUNTEROS_POR_BLOQUE];
+    leerBloque(sb_.bloqueDirectorio, dir);
+    if (indice < (uint32_t)DIRECTOS) return dir[indice];
+
+    indice -= DIRECTOS;
+    if (indice < (uint32_t)PUNTEROS_POR_BLOQUE) {
+        if (dir[IDX_INDIRECTO] == SIN_BLOQUE) return SIN_BLOQUE;
+        uint16_t indirecto[PUNTEROS_POR_BLOQUE];
+        leerBloque(dir[IDX_INDIRECTO], indirecto);
+        return indirecto[indice];
+    }
+
+    indice -= PUNTEROS_POR_BLOQUE;
+    if (indice < (uint32_t)(PUNTEROS_POR_BLOQUE * PUNTEROS_POR_BLOQUE)) {
+        if (dir[IDX_DOBLE] == SIN_BLOQUE) return SIN_BLOQUE;
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        leerBloque(dir[IDX_DOBLE], nivel1);
+        uint16_t bloque2 = nivel1[indice / PUNTEROS_POR_BLOQUE];
+        if (bloque2 == SIN_BLOQUE) return SIN_BLOQUE;
+        uint16_t nivel2[PUNTEROS_POR_BLOQUE];
+        leerBloque(bloque2, nivel2);
+        return nivel2[indice % PUNTEROS_POR_BLOQUE];
+    }
+    throw std::runtime_error("la posicion " + std::to_string(indice) + " no existe en el directorio");
+}
+
+// pone el puntero (0 lo borra); crea los bloques de punteros que hagan falta y
+// libera los que quedan vacios
+void FileSystem::dirPoner(uint32_t indice, uint16_t primerBloque) {
+    uint16_t dir[PUNTEROS_POR_BLOQUE];
+    leerBloque(sb_.bloqueDirectorio, dir);
+
+    if (indice < (uint32_t)DIRECTOS) {
+        dir[indice] = primerBloque;
+        escribirBloque(sb_.bloqueDirectorio, dir);
+        return;
+    }
+
+    indice -= DIRECTOS;
+    if (indice < (uint32_t)PUNTEROS_POR_BLOQUE) {
+        if (dir[IDX_INDIRECTO] == SIN_BLOQUE) {
+            if (primerBloque == SIN_BLOQUE) return;
+            dir[IDX_INDIRECTO] = pedirBloque();
+            escribirBloque(sb_.bloqueDirectorio, dir);
+        }
+        uint16_t indirecto[PUNTEROS_POR_BLOQUE];
+        leerBloque(dir[IDX_INDIRECTO], indirecto);
+        indirecto[indice] = primerBloque;
+        escribirBloque(dir[IDX_INDIRECTO], indirecto);
+        if (primerBloque == SIN_BLOQUE && todoCero(indirecto)) {
+            liberarBloque(dir[IDX_INDIRECTO]);
+            dir[IDX_INDIRECTO] = SIN_BLOQUE;
+            escribirBloque(sb_.bloqueDirectorio, dir);
+        }
+        return;
+    }
+
+    indice -= PUNTEROS_POR_BLOQUE;
+    if (indice < (uint32_t)(PUNTEROS_POR_BLOQUE * PUNTEROS_POR_BLOQUE)) {
+        if (dir[IDX_DOBLE] == SIN_BLOQUE) {
+            if (primerBloque == SIN_BLOQUE) return;
+            dir[IDX_DOBLE] = pedirBloque();
+            escribirBloque(sb_.bloqueDirectorio, dir);
+        }
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        leerBloque(dir[IDX_DOBLE], nivel1);
+        uint32_t i1 = indice / PUNTEROS_POR_BLOQUE;
+        uint32_t i2 = indice % PUNTEROS_POR_BLOQUE;
+        if (nivel1[i1] == SIN_BLOQUE) {
+            if (primerBloque == SIN_BLOQUE) return;
+            nivel1[i1] = pedirBloque();
+            escribirBloque(dir[IDX_DOBLE], nivel1);
+        }
+        uint16_t nivel2[PUNTEROS_POR_BLOQUE];
+        leerBloque(nivel1[i1], nivel2);
+        nivel2[i2] = primerBloque;
+        escribirBloque(nivel1[i1], nivel2);
+        if (primerBloque == SIN_BLOQUE && todoCero(nivel2)) {
+            liberarBloque(nivel1[i1]);
+            nivel1[i1] = SIN_BLOQUE;
+            escribirBloque(dir[IDX_DOBLE], nivel1);
+            if (todoCero(nivel1)) {
+                liberarBloque(dir[IDX_DOBLE]);
+                dir[IDX_DOBLE] = SIN_BLOQUE;
+                escribirBloque(sb_.bloqueDirectorio, dir);
+            }
+        }
+        return;
+    }
+    throw std::runtime_error("la posicion " + std::to_string(indice) + " no existe en el directorio");
+}
+
+// primera posicion libre, la mas baja
+uint32_t FileSystem::dirIndiceLibre() {
+    for (uint32_t i = 0; i < MAX_ENTRADAS_DIR; i++) {
+        if (dirObtener(i) == SIN_BLOQUE) return i;
+    }
+    throw std::runtime_error("el directorio esta lleno");
+}
+
+// todas las posiciones ocupadas como (posicion, primer bloque), en orden
+std::vector<std::pair<uint32_t, uint16_t>> FileSystem::dirEntradas() {
+    std::vector<std::pair<uint32_t, uint16_t>> entradas;
+    uint16_t dir[PUNTEROS_POR_BLOQUE];
+    leerBloque(sb_.bloqueDirectorio, dir);
+
+    for (int i = 0; i < DIRECTOS; i++) {
+        if (dir[i] != SIN_BLOQUE) entradas.push_back({(uint32_t)i, dir[i]});
+    }
+
+    if (dir[IDX_INDIRECTO] != SIN_BLOQUE) {
+        uint16_t indirecto[PUNTEROS_POR_BLOQUE];
+        leerBloque(dir[IDX_INDIRECTO], indirecto);
+        for (int i = 0; i < PUNTEROS_POR_BLOQUE; i++) {
+            if (indirecto[i] != SIN_BLOQUE) entradas.push_back({(uint32_t)(DIRECTOS + i), indirecto[i]});
+        }
+    }
+
+    if (dir[IDX_DOBLE] != SIN_BLOQUE) {
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        leerBloque(dir[IDX_DOBLE], nivel1);
+        for (int i1 = 0; i1 < PUNTEROS_POR_BLOQUE; i1++) {
+            if (nivel1[i1] == SIN_BLOQUE) continue;
+            uint16_t nivel2[PUNTEROS_POR_BLOQUE];
+            leerBloque(nivel1[i1], nivel2);
+            for (int i2 = 0; i2 < PUNTEROS_POR_BLOQUE; i2++) {
+                if (nivel2[i2] == SIN_BLOQUE) continue;
+                entradas.push_back({(uint32_t)(DIRECTOS + PUNTEROS_POR_BLOQUE + i1 * PUNTEROS_POR_BLOQUE + i2), nivel2[i2]});
+            }
+        }
+    }
+    return entradas;
+}
+
+// ---------------------------------------------------------------------------
 // Pendiente: se implementa en las etapas siguientes
 // ---------------------------------------------------------------------------
 
