@@ -8,6 +8,27 @@
 #include <vector>
 #include "Formatos.h"
 
+class FileSystem;
+
+// El directorio: el i-nodo del bloque 4. Son 128 punteros de 2 bytes (126
+// directos, 1 indirecto y 1 doble indirecto); cada puntero util guarda el
+// primer bloque de un archivo y 0 es una posicion libre. Los bloques de
+// punteros se piden al FileSystem cuando hacen falta y se devuelven cuando
+// quedan vacios. No tiene nombres: el nombre de cada archivo esta en su encabezado.
+class Directorio {
+public:
+    explicit Directorio(FileSystem& fs);
+
+    uint16_t obtener(uint32_t indice);                         // primer bloque en esa posicion, 0 si esta libre
+    void poner(uint32_t indice, uint16_t primerBloque);        // 0 libera la posicion
+    uint32_t indiceLibre();                                    // la posicion libre mas baja
+    std::vector<std::pair<uint32_t, uint16_t>> entradas();     // (posicion, primer bloque) de las ocupadas, en orden
+    std::vector<uint16_t> bloques();                           // el bloque 4 y sus bloques de punteros
+
+private:
+    FileSystem& fs_;
+};
+
 // Sistema de archivos guardado en un solo archivo de Linux. Sin tabla de
 // i-nodos: el directorio (bloque 4) es un i-nodo con punteros a los archivos, y
 // cada archivo es una cadena de trozos de 30 bytes + 2 de puntero (ver
@@ -52,11 +73,14 @@ public:
     static std::string armarIdBodega(uint8_t isla, uint8_t servidor, uint16_t numero);
 
 private:
+    friend class Directorio;   // el directorio lee y escribe bloques y pide bloques libres
+
     std::string ruta_;
     std::fstream archivo_;
     int fdCandado_;     // descriptor aparte, solo para flock
     Superbloque sb_;
     std::mutex mtx_;
+    Directorio dir_;
 
     // acceso exclusivo mientras dura el objeto: mutex entre hilos, flock entre
     // procesos, y relee el superbloque porque otro proceso pudo cambiarlo
@@ -88,12 +112,6 @@ private:
     std::string leerCadena(uint16_t primerBloque, bool soloPrimerRenglon = false);
     std::vector<uint16_t> bloquesDeCadena(uint16_t primerBloque);
     void liberarCadena(uint16_t primerBloque);
-
-    // directorio (bloque 4): indice -> primer bloque del archivo, 0 si esta libre
-    uint16_t dirObtener(uint32_t indice);
-    void dirPoner(uint32_t indice, uint16_t primerBloque);
-    uint32_t dirIndiceLibre();
-    std::vector<std::pair<uint32_t, uint16_t>> dirEntradas();
 
     // archivos por nombre
     struct Archivo {

@@ -86,7 +86,7 @@ void FileSystem::formatear(const std::string& ruta, uint8_t isla, uint8_t servid
 }
 
 // abre un disco existente y revisa que sea valido antes de usarlo
-FileSystem::FileSystem(const std::string& ruta) : ruta_(ruta), fdCandado_(-1) {
+FileSystem::FileSystem(const std::string& ruta) : ruta_(ruta), fdCandado_(-1), dir_(*this) {
     archivo_.open(ruta_, std::ios::in | std::ios::out | std::ios::binary);
     if (!archivo_.is_open()) {
         throw std::runtime_error("\"" + ruta_ + "\" no existe (formatealo primero con mkfs)");
@@ -406,25 +406,26 @@ void FileSystem::liberarCadena(uint16_t primerBloque) {
 // Directorio: el bloque 4 es un i-nodo
 // ---------------------------------------------------------------------------
 //
-// 126 punteros directos, 1 indirecto y 1 doble indirecto. Cada puntero util
-// guarda el primer bloque de un archivo; 0 es una posicion libre. Los bloques
-// de punteros se piden cuando hacen falta y se devuelven cuando quedan vacios.
+// Ver la clase en FileSystem.h. Es amigo de FileSystem: usa sus bloques, su
+// bitmap y el superbloque, y quien lo llama ya tiene el acceso exclusivo al disco.
+
+Directorio::Directorio(FileSystem& fs) : fs_(fs) {}
 
 static bool todoCero(const uint16_t* punteros) {
     for (int i = 0; i < PUNTEROS_POR_BLOQUE; i++) if (punteros[i] != 0) return false;
     return true;
 }
 
-uint16_t FileSystem::dirObtener(uint32_t indice) {
+uint16_t Directorio::obtener(uint32_t indice) {
     uint16_t dir[PUNTEROS_POR_BLOQUE];
-    leerBloque(sb_.bloqueDirectorio, dir);
+    fs_.leerBloque(fs_.sb_.bloqueDirectorio, dir);
     if (indice < (uint32_t)DIRECTOS) return dir[indice];
 
     indice -= DIRECTOS;
     if (indice < (uint32_t)PUNTEROS_POR_BLOQUE) {
         if (dir[IDX_INDIRECTO] == SIN_BLOQUE) return SIN_BLOQUE;
         uint16_t indirecto[PUNTEROS_POR_BLOQUE];
-        leerBloque(dir[IDX_INDIRECTO], indirecto);
+        fs_.leerBloque(dir[IDX_INDIRECTO], indirecto);
         return indirecto[indice];
     }
 
@@ -432,11 +433,11 @@ uint16_t FileSystem::dirObtener(uint32_t indice) {
     if (indice < (uint32_t)(PUNTEROS_POR_BLOQUE * PUNTEROS_POR_BLOQUE)) {
         if (dir[IDX_DOBLE] == SIN_BLOQUE) return SIN_BLOQUE;
         uint16_t nivel1[PUNTEROS_POR_BLOQUE];
-        leerBloque(dir[IDX_DOBLE], nivel1);
+        fs_.leerBloque(dir[IDX_DOBLE], nivel1);
         uint16_t bloque2 = nivel1[indice / PUNTEROS_POR_BLOQUE];
         if (bloque2 == SIN_BLOQUE) return SIN_BLOQUE;
         uint16_t nivel2[PUNTEROS_POR_BLOQUE];
-        leerBloque(bloque2, nivel2);
+        fs_.leerBloque(bloque2, nivel2);
         return nivel2[indice % PUNTEROS_POR_BLOQUE];
     }
     throw std::runtime_error("la posicion " + std::to_string(indice) + " no existe en el directorio");
@@ -444,13 +445,13 @@ uint16_t FileSystem::dirObtener(uint32_t indice) {
 
 // pone el puntero (0 lo borra); crea los bloques de punteros que hagan falta y
 // libera los que quedan vacios
-void FileSystem::dirPoner(uint32_t indice, uint16_t primerBloque) {
+void Directorio::poner(uint32_t indice, uint16_t primerBloque) {
     uint16_t dir[PUNTEROS_POR_BLOQUE];
-    leerBloque(sb_.bloqueDirectorio, dir);
+    fs_.leerBloque(fs_.sb_.bloqueDirectorio, dir);
 
     if (indice < (uint32_t)DIRECTOS) {
         dir[indice] = primerBloque;
-        escribirBloque(sb_.bloqueDirectorio, dir);
+        fs_.escribirBloque(fs_.sb_.bloqueDirectorio, dir);
         return;
     }
 
@@ -458,17 +459,17 @@ void FileSystem::dirPoner(uint32_t indice, uint16_t primerBloque) {
     if (indice < (uint32_t)PUNTEROS_POR_BLOQUE) {
         if (dir[IDX_INDIRECTO] == SIN_BLOQUE) {
             if (primerBloque == SIN_BLOQUE) return;
-            dir[IDX_INDIRECTO] = pedirBloque();
-            escribirBloque(sb_.bloqueDirectorio, dir);
+            dir[IDX_INDIRECTO] = fs_.pedirBloque();
+            fs_.escribirBloque(fs_.sb_.bloqueDirectorio, dir);
         }
         uint16_t indirecto[PUNTEROS_POR_BLOQUE];
-        leerBloque(dir[IDX_INDIRECTO], indirecto);
+        fs_.leerBloque(dir[IDX_INDIRECTO], indirecto);
         indirecto[indice] = primerBloque;
-        escribirBloque(dir[IDX_INDIRECTO], indirecto);
+        fs_.escribirBloque(dir[IDX_INDIRECTO], indirecto);
         if (primerBloque == SIN_BLOQUE && todoCero(indirecto)) {
-            liberarBloque(dir[IDX_INDIRECTO]);
+            fs_.liberarBloque(dir[IDX_INDIRECTO]);
             dir[IDX_INDIRECTO] = SIN_BLOQUE;
-            escribirBloque(sb_.bloqueDirectorio, dir);
+            fs_.escribirBloque(fs_.sb_.bloqueDirectorio, dir);
         }
         return;
     }
@@ -477,30 +478,30 @@ void FileSystem::dirPoner(uint32_t indice, uint16_t primerBloque) {
     if (indice < (uint32_t)(PUNTEROS_POR_BLOQUE * PUNTEROS_POR_BLOQUE)) {
         if (dir[IDX_DOBLE] == SIN_BLOQUE) {
             if (primerBloque == SIN_BLOQUE) return;
-            dir[IDX_DOBLE] = pedirBloque();
-            escribirBloque(sb_.bloqueDirectorio, dir);
+            dir[IDX_DOBLE] = fs_.pedirBloque();
+            fs_.escribirBloque(fs_.sb_.bloqueDirectorio, dir);
         }
         uint16_t nivel1[PUNTEROS_POR_BLOQUE];
-        leerBloque(dir[IDX_DOBLE], nivel1);
+        fs_.leerBloque(dir[IDX_DOBLE], nivel1);
         uint32_t i1 = indice / PUNTEROS_POR_BLOQUE;
         uint32_t i2 = indice % PUNTEROS_POR_BLOQUE;
         if (nivel1[i1] == SIN_BLOQUE) {
             if (primerBloque == SIN_BLOQUE) return;
-            nivel1[i1] = pedirBloque();
-            escribirBloque(dir[IDX_DOBLE], nivel1);
+            nivel1[i1] = fs_.pedirBloque();
+            fs_.escribirBloque(dir[IDX_DOBLE], nivel1);
         }
         uint16_t nivel2[PUNTEROS_POR_BLOQUE];
-        leerBloque(nivel1[i1], nivel2);
+        fs_.leerBloque(nivel1[i1], nivel2);
         nivel2[i2] = primerBloque;
-        escribirBloque(nivel1[i1], nivel2);
+        fs_.escribirBloque(nivel1[i1], nivel2);
         if (primerBloque == SIN_BLOQUE && todoCero(nivel2)) {
-            liberarBloque(nivel1[i1]);
+            fs_.liberarBloque(nivel1[i1]);
             nivel1[i1] = SIN_BLOQUE;
-            escribirBloque(dir[IDX_DOBLE], nivel1);
+            fs_.escribirBloque(dir[IDX_DOBLE], nivel1);
             if (todoCero(nivel1)) {
-                liberarBloque(dir[IDX_DOBLE]);
+                fs_.liberarBloque(dir[IDX_DOBLE]);
                 dir[IDX_DOBLE] = SIN_BLOQUE;
-                escribirBloque(sb_.bloqueDirectorio, dir);
+                fs_.escribirBloque(fs_.sb_.bloqueDirectorio, dir);
             }
         }
         return;
@@ -509,18 +510,18 @@ void FileSystem::dirPoner(uint32_t indice, uint16_t primerBloque) {
 }
 
 // primera posicion libre, la mas baja
-uint32_t FileSystem::dirIndiceLibre() {
+uint32_t Directorio::indiceLibre() {
     for (uint32_t i = 0; i < MAX_ENTRADAS_DIR; i++) {
-        if (dirObtener(i) == SIN_BLOQUE) return i;
+        if (obtener(i) == SIN_BLOQUE) return i;
     }
     throw std::runtime_error("el directorio esta lleno");
 }
 
 // todas las posiciones ocupadas como (posicion, primer bloque), en orden
-std::vector<std::pair<uint32_t, uint16_t>> FileSystem::dirEntradas() {
+std::vector<std::pair<uint32_t, uint16_t>> Directorio::entradas() {
     std::vector<std::pair<uint32_t, uint16_t>> entradas;
     uint16_t dir[PUNTEROS_POR_BLOQUE];
-    leerBloque(sb_.bloqueDirectorio, dir);
+    fs_.leerBloque(fs_.sb_.bloqueDirectorio, dir);
 
     for (int i = 0; i < DIRECTOS; i++) {
         if (dir[i] != SIN_BLOQUE) entradas.push_back({(uint32_t)i, dir[i]});
@@ -528,7 +529,7 @@ std::vector<std::pair<uint32_t, uint16_t>> FileSystem::dirEntradas() {
 
     if (dir[IDX_INDIRECTO] != SIN_BLOQUE) {
         uint16_t indirecto[PUNTEROS_POR_BLOQUE];
-        leerBloque(dir[IDX_INDIRECTO], indirecto);
+        fs_.leerBloque(dir[IDX_INDIRECTO], indirecto);
         for (int i = 0; i < PUNTEROS_POR_BLOQUE; i++) {
             if (indirecto[i] != SIN_BLOQUE) entradas.push_back({(uint32_t)(DIRECTOS + i), indirecto[i]});
         }
@@ -536,11 +537,11 @@ std::vector<std::pair<uint32_t, uint16_t>> FileSystem::dirEntradas() {
 
     if (dir[IDX_DOBLE] != SIN_BLOQUE) {
         uint16_t nivel1[PUNTEROS_POR_BLOQUE];
-        leerBloque(dir[IDX_DOBLE], nivel1);
+        fs_.leerBloque(dir[IDX_DOBLE], nivel1);
         for (int i1 = 0; i1 < PUNTEROS_POR_BLOQUE; i1++) {
             if (nivel1[i1] == SIN_BLOQUE) continue;
             uint16_t nivel2[PUNTEROS_POR_BLOQUE];
-            leerBloque(nivel1[i1], nivel2);
+            fs_.leerBloque(nivel1[i1], nivel2);
             for (int i2 = 0; i2 < PUNTEROS_POR_BLOQUE; i2++) {
                 if (nivel2[i2] == SIN_BLOQUE) continue;
                 entradas.push_back({(uint32_t)(DIRECTOS + PUNTEROS_POR_BLOQUE + i1 * PUNTEROS_POR_BLOQUE + i2), nivel2[i2]});
@@ -548,6 +549,22 @@ std::vector<std::pair<uint32_t, uint16_t>> FileSystem::dirEntradas() {
         }
     }
     return entradas;
+}
+
+// el bloque del directorio y los bloques de punteros que cuelgan de el:
+// el indirecto, el doble indirecto y los indirectos que cuelgan del doble
+std::vector<uint16_t> Directorio::bloques() {
+    std::vector<uint16_t> bloques = {fs_.sb_.bloqueDirectorio};
+    uint16_t dir[PUNTEROS_POR_BLOQUE];
+    fs_.leerBloque(fs_.sb_.bloqueDirectorio, dir);
+    if (dir[IDX_INDIRECTO] != SIN_BLOQUE) bloques.push_back(dir[IDX_INDIRECTO]);
+    if (dir[IDX_DOBLE] != SIN_BLOQUE) {
+        bloques.push_back(dir[IDX_DOBLE]);
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        fs_.leerBloque(dir[IDX_DOBLE], nivel1);
+        for (uint16_t p : nivel1) if (p != SIN_BLOQUE) bloques.push_back(p);
+    }
+    return bloques;
 }
 
 // ---------------------------------------------------------------------------
@@ -583,7 +600,7 @@ static bool partirEncabezado(const std::string& texto, std::string& nombre, std:
 // tambien lee el contenido del que se encontro. los archivos sin encabezado
 // valido (disco danado) se saltan
 bool FileSystem::buscarArchivo(const std::string& nombre, Archivo& encontrado, bool completo) {
-    for (auto& entrada : dirEntradas()) {
+    for (auto& entrada : dir_.entradas()) {
         std::string otroNombre, id, resto;
         if (!partirEncabezado(leerCadena(entrada.second, true), otroNombre, id, resto)) continue;
         if (otroNombre != nombre) continue;
@@ -617,7 +634,7 @@ void FileSystem::reemplazar(const Archivo& archivo, const std::string& cuerpo) {
     // primero se devuelven los bloques viejos, despues se escribe la cadena nueva y se apunta a ella
     liberarCadena(archivo.bloque);
     uint16_t nuevo = escribirCadena(completo);
-    dirPoner(archivo.indice, nuevo);
+    dir_.poner(archivo.indice, nuevo);
 }
 
 // ---------------------------------------------------------------------------
@@ -643,11 +660,11 @@ std::string FileSystem::crear(const std::string& nombre) {
     }
 
     std::string id = armarIdBodega(sb_.isla, sb_.servidor, sb_.siguienteBodega);
-    uint32_t indice = dirIndiceLibre();
+    uint32_t indice = dir_.indiceLibre();
     uint16_t bloque = escribirCadena(armarEncabezado(nombre, id));
     // si no se puede anotar en el directorio se devuelven los bloques que se habian pedido
     try {
-        dirPoner(indice, bloque);
+        dir_.poner(indice, bloque);
     } catch (...) {
         liberarCadena(bloque);
         throw;
@@ -664,7 +681,7 @@ void FileSystem::borrar(const std::string& nombre) {
     Acceso acceso(*this);
     Archivo a;
     if (!buscarArchivo(nombre, a, false)) throw std::runtime_error("no existe el archivo " + nombre);
-    dirPoner(a.indice, SIN_BLOQUE);     // primero el directorio, para no dejar un puntero a bloques libres
+    dir_.poner(a.indice, SIN_BLOQUE);     // primero el directorio, para no dejar un puntero a bloques libres
     liberarCadena(a.bloque);
 }
 
@@ -696,7 +713,7 @@ void FileSystem::anexar(const std::string& nombre, const std::string& texto) {
 std::vector<EntradaDir> FileSystem::listar() {
     Acceso acceso(*this);
     std::vector<EntradaDir> archivos;
-    for (auto& entrada : dirEntradas()) {
+    for (auto& entrada : dir_.entradas()) {
         std::string nombre, id, resto;
         if (!partirEncabezado(leerCadena(entrada.second, true), nombre, id, resto)) continue;
         EntradaDir e{};
@@ -733,19 +750,8 @@ std::vector<uint16_t> FileSystem::bloquesDeArchivo(const std::string& nombre) {
     return bloquesDeCadena(a.bloque);
 }
 
-// bloque del directorio y los bloques de punteros que cuelgan de el:
-// el indirecto, el doble indirecto y los indirectos que cuelgan del doble
+// el bloque del directorio y los bloques de punteros que cuelgan de el
 std::vector<uint16_t> FileSystem::bloquesDirectorio() {
     Acceso acceso(*this);
-    std::vector<uint16_t> bloques = {sb_.bloqueDirectorio};
-    uint16_t dir[PUNTEROS_POR_BLOQUE];
-    leerBloque(sb_.bloqueDirectorio, dir);
-    if (dir[IDX_INDIRECTO] != SIN_BLOQUE) bloques.push_back(dir[IDX_INDIRECTO]);
-    if (dir[IDX_DOBLE] != SIN_BLOQUE) {
-        bloques.push_back(dir[IDX_DOBLE]);
-        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
-        leerBloque(dir[IDX_DOBLE], nivel1);
-        for (uint16_t p : nivel1) if (p != SIN_BLOQUE) bloques.push_back(p);
-    }
-    return bloques;
+    return dir_.bloques();
 }

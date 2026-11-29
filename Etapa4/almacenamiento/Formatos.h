@@ -92,8 +92,9 @@ struct Trozo {
     uint16_t sig;              // (bloque << 3) | trozo, 0 si el archivo termina aqui
 };
 
-// bloque 4 y sus bloques de punteros: 126 directos, indirecto, doble indirecto
-struct Directorio {
+// bloque 4 (el directorio) y los bloques de punteros que cuelgan de el:
+// 126 directos, indirecto, doble indirecto
+struct BloquePunteros {
     uint16_t punteros[PUNTEROS_POR_BLOQUE];
 };
 
@@ -110,6 +111,6 @@ struct EntradaDir {
 
 static_assert(sizeof(Superbloque) == TAM_BLOQUE, "el superbloque debe medir un bloque");
 static_assert(sizeof(Trozo) == TAM_TROZO, "el trozo debe medir 32 bytes");
-static_assert(sizeof(Directorio) == TAM_BLOQUE, "el directorio debe medir un bloque");
+static_assert(sizeof(BloquePunteros) == TAM_BLOQUE, "el directorio y sus bloques de punteros miden un bloque");
 
 #endif
