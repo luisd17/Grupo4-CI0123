@@ -104,6 +104,7 @@ private:
         std::string cuerpo;     // contenido sin encabezado (solo si se pidio completo)
     };
     bool buscarArchivo(const std::string& nombre, Archivo& encontrado, bool completo);
+    void reemplazar(const Archivo& archivo, const std::string& cuerpo);
 };
 
 #endif

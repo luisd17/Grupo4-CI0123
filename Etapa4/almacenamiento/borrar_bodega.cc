@@ -2,7 +2,7 @@
 #include <string>
 #include "FileSystem.h"
 
-// Borra una bodega del disco y devuelve sus bloques e i-nodo.
+// Borra una bodega del disco y devuelve sus bloques.
 // Uso: borrar_bodega <disco> <nombre en el disco>
 
 int main(int argc, char** argv) {
@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
         fs.borrar(argv[2]);
         Superbloque sb = fs.superbloque();
         std::cout << "OK: " << argv[2] << " (" << id << ") borrada. Quedan "
-                  << sb.bloquesLibres << " bloques y " << sb.inodosLibres << " i-nodos libres\n";
+                  << sb.bloquesLibres << " bloques libres\n";
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << "\n";
         return 1;

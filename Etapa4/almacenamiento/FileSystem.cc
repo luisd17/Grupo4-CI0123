@@ -551,21 +551,201 @@ std::vector<std::pair<uint32_t, uint16_t>> FileSystem::dirEntradas() {
 }
 
 // ---------------------------------------------------------------------------
-// Pendiente: se implementa en las etapas siguientes
+// Archivos por nombre
 // ---------------------------------------------------------------------------
+//
+// El directorio no guarda nombres: cada archivo empieza con un encabezado
+//     # <nombre> <id>
+// y el contenido (los productos) sigue en los renglones de abajo. leer() y
+// escribir() trabajan solo con el contenido; el encabezado lo pone y lo quita
+// FileSystem, asi Inventario y las herramientas no lo ven.
 
-[[noreturn]] static void pendiente(const char* que) {
-    throw std::runtime_error(std::string(que) + ": todavia no esta implementado en el formato nuevo");
+// el renglon de encabezado de un archivo
+static std::string armarEncabezado(const std::string& nombre, const std::string& id) {
+    return "# " + nombre + " " + id + "\n";
 }
 
-bool FileSystem::existe(const std::string&) { pendiente("existe"); }
-std::string FileSystem::crear(const std::string&) { pendiente("crear"); }
-void FileSystem::borrar(const std::string&) { pendiente("borrar"); }
-std::string FileSystem::leer(const std::string&) { pendiente("leer"); }
-void FileSystem::escribir(const std::string&, const std::string&) { pendiente("escribir"); }
-void FileSystem::anexar(const std::string&, const std::string&) { pendiente("anexar"); }
-std::vector<EntradaDir> FileSystem::listar() { pendiente("listar"); }
-std::string FileSystem::idDe(const std::string&) { pendiente("idDe"); }
-uint32_t FileSystem::tamano(const std::string&) { pendiente("tamano"); }
-std::vector<uint16_t> FileSystem::bloquesDeArchivo(const std::string&) { pendiente("bloquesDeArchivo"); }
-std::vector<uint16_t> FileSystem::bloquesDirectorio() { pendiente("bloquesDirectorio"); }
+// separa un texto en nombre, id y el resto; devuelve false si no empieza con un encabezado valido
+static bool partirEncabezado(const std::string& texto, std::string& nombre, std::string& id, std::string& cuerpo) {
+    if (texto.compare(0, 2, "# ") != 0) return false;
+    size_t fin = texto.find('\n');
+    if (fin == std::string::npos) return false;
+    std::string renglon = texto.substr(2, fin - 2);
+    size_t espacio = renglon.find(' ');
+    if (espacio == std::string::npos) return false;
+    nombre = renglon.substr(0, espacio);
+    id = renglon.substr(espacio + 1);
+    cuerpo = texto.substr(fin + 1);
+    return !nombre.empty() && !id.empty();
+}
+
+// recorre el directorio leyendo solo el encabezado de cada archivo; con completo
+// tambien lee el contenido del que se encontro. los archivos sin encabezado
+// valido (disco danado) se saltan
+bool FileSystem::buscarArchivo(const std::string& nombre, Archivo& encontrado, bool completo) {
+    for (auto& entrada : dirEntradas()) {
+        std::string otroNombre, id, resto;
+        if (!partirEncabezado(leerCadena(entrada.second, true), otroNombre, id, resto)) continue;
+        if (otroNombre != nombre) continue;
+
+        encontrado.indice = entrada.first;
+        encontrado.bloque = entrada.second;
+        encontrado.nombre = otroNombre;
+        encontrado.id = id;
+        if (completo) {
+            std::string nombre2, id2;
+            partirEncabezado(leerCadena(entrada.second), nombre2, id2, encontrado.cuerpo);
+        }
+        return true;
+    }
+    return false;
+}
+
+// cambia el contenido de un archivo que ya existe, conservando su nombre e id.
+// se revisa todo antes de borrar nada, asi un contenido que no cabe no destruye el que habia
+void FileSystem::reemplazar(const Archivo& archivo, const std::string& cuerpo) {
+    if (cuerpo.find('\0') != std::string::npos) {
+        throw std::runtime_error("el contenido tiene bytes nulos, el sistema de archivos solo guarda texto");
+    }
+    std::string completo = armarEncabezado(archivo.nombre, archivo.id) + cuerpo;
+    uint32_t actuales = (uint32_t)bloquesDeCadena(archivo.bloque).size();
+    uint32_t necesarios = bloquesNecesarios((uint32_t)completo.size());
+    if (necesarios > actuales + sb_.bloquesLibres) {
+        throw std::runtime_error("disco lleno: hacen falta " + std::to_string(necesarios) +
+                                 " bloques y hay " + std::to_string(actuales + sb_.bloquesLibres));
+    }
+    // primero se devuelven los bloques viejos, despues se escribe la cadena nueva y se apunta a ella
+    liberarCadena(archivo.bloque);
+    uint16_t nuevo = escribirCadena(completo);
+    dirPoner(archivo.indice, nuevo);
+}
+
+// ---------------------------------------------------------------------------
+// Operaciones publicas
+// ---------------------------------------------------------------------------
+
+bool FileSystem::existe(const std::string& nombre) {
+    Acceso acceso(*this);
+    Archivo a;
+    return buscarArchivo(nombre, a, false);
+}
+
+// crea un archivo con solo el encabezado: se le asigna la primera posicion libre
+// del directorio y un id hecho con el contador del superbloque
+std::string FileSystem::crear(const std::string& nombre) {
+    Acceso acceso(*this);
+    if (!nombreValido(nombre)) {
+        throw std::runtime_error("nombre de archivo invalido: \"" + nombre + "\" (1-17 caracteres: letras, numeros, . - _)");
+    }
+    Archivo existente;
+    if (buscarArchivo(nombre, existente, false)) {
+        throw std::runtime_error("ya existe un archivo llamado " + nombre);
+    }
+
+    std::string id = armarIdBodega(sb_.isla, sb_.servidor, sb_.siguienteBodega);
+    uint32_t indice = dirIndiceLibre();
+    uint16_t bloque = escribirCadena(armarEncabezado(nombre, id));
+    // si no se puede anotar en el directorio se devuelven los bloques que se habian pedido
+    try {
+        dirPoner(indice, bloque);
+    } catch (...) {
+        liberarCadena(bloque);
+        throw;
+    }
+
+    // el contador solo avanza si el archivo se creo, asi no se saltan ids
+    sb_.siguienteBodega++;
+    guardarSuperbloque();
+    return id;
+}
+
+// libera la posicion del directorio y todos los bloques del archivo
+void FileSystem::borrar(const std::string& nombre) {
+    Acceso acceso(*this);
+    Archivo a;
+    if (!buscarArchivo(nombre, a, false)) throw std::runtime_error("no existe el archivo " + nombre);
+    dirPoner(a.indice, SIN_BLOQUE);     // primero el directorio, para no dejar un puntero a bloques libres
+    liberarCadena(a.bloque);
+}
+
+// devuelve el contenido del archivo sin el encabezado
+std::string FileSystem::leer(const std::string& nombre) {
+    Acceso acceso(*this);
+    Archivo a;
+    if (!buscarArchivo(nombre, a, true)) throw std::runtime_error("no existe el archivo " + nombre);
+    return a.cuerpo;
+}
+
+// reemplaza el contenido del archivo
+void FileSystem::escribir(const std::string& nombre, const std::string& contenido) {
+    Acceso acceso(*this);
+    Archivo a;
+    if (!buscarArchivo(nombre, a, false)) throw std::runtime_error("no existe el archivo " + nombre);
+    reemplazar(a, contenido);
+}
+
+// agrega texto al final del archivo
+void FileSystem::anexar(const std::string& nombre, const std::string& texto) {
+    Acceso acceso(*this);
+    Archivo a;
+    if (!buscarArchivo(nombre, a, true)) throw std::runtime_error("no existe el archivo " + nombre);
+    reemplazar(a, a.cuerpo + texto);
+}
+
+// los archivos del directorio, en el orden de sus posiciones
+std::vector<EntradaDir> FileSystem::listar() {
+    Acceso acceso(*this);
+    std::vector<EntradaDir> archivos;
+    for (auto& entrada : dirEntradas()) {
+        std::string nombre, id, resto;
+        if (!partirEncabezado(leerCadena(entrada.second, true), nombre, id, resto)) continue;
+        EntradaDir e{};
+        std::strncpy(e.nombre, nombre.c_str(), sizeof(e.nombre) - 1);
+        std::strncpy(e.id, id.c_str(), sizeof(e.id) - 1);
+        e.indice = (uint16_t)entrada.first;
+        e.bloque = entrada.second;
+        archivos.push_back(e);
+    }
+    return archivos;
+}
+
+// id de la bodega guardado en el encabezado de su archivo
+std::string FileSystem::idDe(const std::string& nombre) {
+    Acceso acceso(*this);
+    Archivo a;
+    if (!buscarArchivo(nombre, a, false)) throw std::runtime_error("no existe el archivo " + nombre);
+    return a.id;
+}
+
+// bytes de contenido del archivo, sin contar el encabezado
+uint32_t FileSystem::tamano(const std::string& nombre) {
+    Acceso acceso(*this);
+    Archivo a;
+    if (!buscarArchivo(nombre, a, true)) throw std::runtime_error("no existe el archivo " + nombre);
+    return (uint32_t)a.cuerpo.size();
+}
+
+// bloques por los que pasa la cadena del archivo, en orden
+std::vector<uint16_t> FileSystem::bloquesDeArchivo(const std::string& nombre) {
+    Acceso acceso(*this);
+    Archivo a;
+    if (!buscarArchivo(nombre, a, false)) throw std::runtime_error("no existe el archivo " + nombre);
+    return bloquesDeCadena(a.bloque);
+}
+
+// bloque del directorio y los bloques de punteros que cuelgan de el:
+// el indirecto, el doble indirecto y los indirectos que cuelgan del doble
+std::vector<uint16_t> FileSystem::bloquesDirectorio() {
+    Acceso acceso(*this);
+    std::vector<uint16_t> bloques = {sb_.bloqueDirectorio};
+    uint16_t dir[PUNTEROS_POR_BLOQUE];
+    leerBloque(sb_.bloqueDirectorio, dir);
+    if (dir[IDX_INDIRECTO] != SIN_BLOQUE) bloques.push_back(dir[IDX_INDIRECTO]);
+    if (dir[IDX_DOBLE] != SIN_BLOQUE) {
+        bloques.push_back(dir[IDX_DOBLE]);
+        uint16_t nivel1[PUNTEROS_POR_BLOQUE];
+        leerBloque(dir[IDX_DOBLE], nivel1);
+        for (uint16_t p : nivel1) if (p != SIN_BLOQUE) bloques.push_back(p);
+    }
+    return bloques;
+}
