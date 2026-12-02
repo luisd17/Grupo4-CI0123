@@ -1,0 +1,10 @@
+# Bodega2 de prueba: categoria,producto,cantidad,precio en centavos
+reposteria,Croissant,40,220
+reposteria,Brownie,30,250
+reposteria,Pan-dulce,50,160
+bebidas,Cafe-frio,40,325
+bebidas,Limonada,60,250
+bebidas,Smoothie-fresa,30,400
+bebidas,Cafe-negro,100,200
+bebidas,Cappuccino,60,325
+bebidas,Latte,55,350

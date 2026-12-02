@@ -1,0 +1,2 @@
+# Bodega4 de prueba (servidor C)
+frutas,Manzana,10,100

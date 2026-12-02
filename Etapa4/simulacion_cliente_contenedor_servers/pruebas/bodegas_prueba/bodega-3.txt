@@ -1,0 +1,2 @@
+# Bodega3 de prueba (solo existe en el servidor B)
+snacks,Papitas,50,150
