@@ -27,6 +27,22 @@ Etapa3/Servidores&Cliente/build.log
 Etapa3/Servidores&Cliente/certificados/
 Etapa3/simulacion/simulacion
 
+# etapa 4: el makefile deja todos los ejecutables en bin/
+Etapa4*/**/bin/
+# herramientas que compila el makefile propio de almacenamiento/
+Etapa4*/**/almacenamiento/mkfs
+Etapa4*/**/almacenamiento/agregar_bodega
+Etapa4*/**/almacenamiento/extraer_bodega
+Etapa4*/**/almacenamiento/borrar_bodega
+Etapa4*/**/almacenamiento/listar_fs
+Etapa4*/**/almacenamiento/dump_fs
+# lo que generan los programas al correr: discos, bitacoras y certificados
+Etapa4*/**/datos/
+Etapa4*/**/certificados/
+Etapa4*/**/*.log
+Etapa4*/**/*.pem
+Etapa4*/**/*.dat
+
 # discos generados con make discos
 *.dat.ci0123
 
