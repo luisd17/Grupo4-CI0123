@@ -20,7 +20,7 @@ PROTOCOLO = protocolo/protocolo.cc
 BODEGA = protocolo/bodega.cc
 BITACORA = bitacora/bitacora.cc
 
-all: $(TARGETS)
+all: $(TARGETS) certificados/ci0123.pem
 
 #sistema de archivos (carpeta almacenamiento, el de Juan) y sus herramientas
 $(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs): $(BIN)/%: almacenamiento/%.cc $(FILESYS) $(HEADERS)
@@ -75,3 +75,17 @@ discos: all
 	./bin/agregar_bodega datos/bodega.dat pruebas/bodegas_prueba/bodega-1.txt Bodega1
 	./bin/agregar_bodega datos/bodega.dat pruebas/bodegas_prueba/bodega-2.txt Bodega2
 .PHONY: discos
+
+# certificado SSL del intermediario y del servidor
+certificados/ci0123.pem:
+	mkdir -p certificados
+	openssl req -x509 -newkey rsa:2048 -keyout certificados/key.pem -out certificados/cert.pem -days 365 -nodes -subj "/C=CR/O=UCR/CN=ci0123"
+	cat certificados/key.pem certificados/cert.pem > certificados/ci0123.pem
+
+certificados: certificados/ci0123.pem
+
+# borra el certificado para crear uno nuevo con make certificados
+borrar_certificados:
+	rm -rf certificados
+
+.PHONY: certificados borrar_certificados
