@@ -1,4 +1,4 @@
-# Bodega 1 - disco del servidor 1 (isla 4)
+# Bodega 1 - disco del servidor 1 (isla 4): postres, caramelos, snacks, chocolates
 # categoria,producto,cantidad,precio en centavos
 postres,Flan-caramelo,20,320
 postres,Tres-leches,15,380
@@ -13,18 +13,6 @@ postres,Brownie-helado,16,480
 postres,Mousse-chocolate,12,390
 postres,Mousse-maracuya,12,390
 postres,Arroz-con-leche,25,250
-postres,Gelatina-fresa,30,150
-postres,Gelatina-mora,30,150
-postres,Torta-chilena,6,600
-postres,Torta-zanahoria,9,450
-postres,Pudin-pan,14,280
-postres,Crema-catalana,10,430
-postres,Panna-cotta,11,410
-postres,Volcan-chocolate,7,550
-postres,Natilla,20,260
-postres,Profiteroles,10,470
-postres,Merengon,9,500
-postres,Cajeta-coco,40,120
 caramelos,Caramelo-menta,300,25
 caramelos,Caramelo-leche,200,30
 caramelos,Paleta-caramelo,100,50
@@ -38,15 +26,27 @@ caramelos,Gomita-osito,500,15
 caramelos,Gomita-gusano,500,15
 caramelos,Gomita-acida,300,20
 caramelos,Malvavisco,220,30
-caramelos,Bombon-chocolate,120,60
-caramelos,Trufa-chocolate,80,90
-caramelos,Turron-mani,60,120
-caramelos,Cocada,90,80
-caramelos,Melcocha,110,50
-caramelos,Paleta-fresa,150,45
-caramelos,Paleta-uva,150,45
-caramelos,Pastilla-anis,200,25
-caramelos,Toffee,130,40
-caramelos,Regaliz,140,35
-caramelos,Confite-chocolate,260,20
-caramelos,Mani-garapinado,70,110
+snacks,Papas-tostadas,80,120
+snacks,Platanitos,70,110
+snacks,Mani-salado,90,100
+snacks,Mani-japones,70,110
+snacks,Palomitas,60,150
+snacks,Nachos-queso,30,300
+snacks,Chicharrones,40,200
+snacks,Yuquitas,50,130
+snacks,Galleta-soda,100,60
+snacks,Galleta-maria,100,70
+snacks,Barra-granola,60,150
+snacks,Mix-frutos-secos,40,280
+chocolates,Barra-chocolate-leche,70,250
+chocolates,Barra-chocolate-oscuro,50,300
+chocolates,Barra-chocolate-blanco,45,280
+chocolates,Bombones-surtidos,25,550
+chocolates,Chocolate-con-almendras,40,350
+chocolates,Chocolate-con-mani,55,330
+chocolates,Chocolate-con-arroz,60,260
+chocolates,Trufas-chocolate,30,480
+chocolates,Chocolate-amargo-70,35,380
+chocolates,Chocolate-con-avellanas,28,420
+chocolates,Chocolate-relleno-caramelo,50,310
+chocolates,Chocolate-con-pasas,40,300

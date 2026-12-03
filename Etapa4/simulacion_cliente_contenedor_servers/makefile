@@ -68,28 +68,25 @@ distclean: clean
 
 .PHONY: all clean distclean
 
-# crea un disco por bodega (datos/bodega1.dat y datos/bodega2.dat) y levanta los dos servidores a la vez,
-# (los datos de demo estan en pruebas/bodegas_demo/; pruebas/bodegas_prueba/ queda para los scripts de prueba)
-# cada uno con las categorias de su bodega (una categoria no puede estar en dos servidores de la isla).
+# crea los dos discos de almacenamiento/ (fs1 y fs2, cada uno con 1 bodega de 50 productos) y levanta los dos
+# servidores a la vez, cada uno con las categorias de su disco (una categoria no puede estar en dos servidores).
+# Los datos salen de almacenamiento/bodegas/ (bodega-1 -> servidor 1, bodega-2 -> servidor 2).
 # Se registran en el intermediario local (127.0.0.1:8081), que hay que levantar aparte: ./bin/intermediario 8080 8081
 # Logs en datos/servidor_NN.out y pid en datos/servidor_NN.pid; se detienen con: make parar
 discos: all
 	@$(MAKE) --no-print-directory parar
 	@$(MAKE) --no-print-directory discos-local
-	@./bin/servidor_productos 9000 datos/bodega1.dat 127.0.0.1 8081 < /dev/null > datos/servidor_00.out 2>&1 & echo $$! > datos/servidor_00.pid
-	@./bin/servidor_productos 9001 datos/bodega2.dat 127.0.0.1 8081 < /dev/null > datos/servidor_01.out 2>&1 & echo $$! > datos/servidor_01.pid
+	@./bin/servidor_productos 9000 datos/fs1.dat.ci0123 127.0.0.1 8081 < /dev/null > datos/servidor_00.out 2>&1 & echo $$! > datos/servidor_00.pid
+	@./bin/servidor_productos 9001 datos/fs2.dat.ci0123 127.0.0.1 8081 < /dev/null > datos/servidor_01.out 2>&1 & echo $$! > datos/servidor_01.pid
 	@sleep 1
-	@echo "Servidores levantados: SERV_00 (Bodega1: postres, caramelos, snacks, chocolates) puerto 9000 | SERV_01 (Bodega2: reposteria, bebidas, pan, frutas) puerto 9001"
+	@echo "Servidores levantados: SERV_00 (postres, caramelos, snacks, chocolates) puerto 9000 | SERV_01 (reposteria, bebidas, pan, frutas) puerto 9001"
 	@echo "Se registran solos cuando el intermediario este arriba (127.0.0.1:8081). Para detenerlos: make parar"
 
 # solo los discos (sin servidores, sin OpenSSL): compila unicamente las herramientas de almacenamiento
+# y usa almacenamiento/crear_discos.sh, que es el mismo que usa el trabajo de almacenamiento
 discos-local: $(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs)
 	@mkdir -p datos
-	./bin/mkfs datos/bodega1.dat 4 1
-	./bin/mkfs datos/bodega2.dat 4 2
-	./bin/agregar_bodega datos/bodega1.dat pruebas/bodegas_demo/bodega-1.txt Bodega1
-	./bin/agregar_bodega datos/bodega2.dat pruebas/bodegas_demo/bodega-2.txt Bodega2
-
+	BIN=$(CURDIR)/$(BIN) OUT=$(CURDIR)/datos ./almacenamiento/crear_discos.sh
 
 # detiene los servidores levantados por make discos (envian la baja al intermediario)
 parar:

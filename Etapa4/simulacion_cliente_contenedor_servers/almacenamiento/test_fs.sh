@@ -45,16 +45,15 @@ echo "--- 2. Discos de la isla 4 ---"
 rm -f fs1.dat.ci0123 fs2.dat.ci0123
 SALIDA=$(./crear_discos.sh 2>&1)
 verificar "bodega-1 entra al disco 1 con id I04-S1-B01" "bodega I04-S1-B01 (50 productos)" "$SALIDA"
-verificar "bodega-2 entra al disco 1 con id I04-S1-B02" "bodega I04-S1-B02 (50 productos)" "$SALIDA"
-verificar "bodega-3 entra al disco 2 con id I04-S2-B01" "bodega I04-S2-B01 (50 productos)" "$SALIDA"
+verificar "bodega-2 entra al disco 2 con id I04-S2-B01" "bodega I04-S2-B01 (50 productos)" "$SALIDA"
 
 SALIDA=$(./listar_fs fs1.dat.ci0123)
-verificar "disco 1: 2 bodegas, 4 categorias, 100 productos" "2 bodega(s), 4 categoria(s), 100 producto(s)" "$SALIDA"
+verificar "disco 1: 1 bodega, 4 categorias, 50 productos" "1 bodega(s), 4 categoria(s), 50 producto(s)" "$SALIDA"
 SALIDA=$(./listar_fs fs2.dat.ci0123)
-verificar "disco 2: 2 bodegas, 4 categorias, 100 productos" "2 bodega(s), 4 categoria(s), 100 producto(s)" "$SALIDA"
+verificar "disco 2: 1 bodega, 4 categorias, 50 productos" "1 bodega(s), 4 categoria(s), 50 producto(s)" "$SALIDA"
 
 SALIDA=$(./listar_fs fs1.dat.ci0123 POSTRES)
-verificar "extraer una categoria (sin importar mayusculas)" "POSTRES en I04-S1: 25 producto(s)" "$SALIDA"
+verificar "extraer una categoria (sin importar mayusculas)" "POSTRES en I04-S1: 13 producto(s)" "$SALIDA"
 
 SALIDA=$(./dump_fs fs1.dat.ci0123 bloque 0)
 verificar "el superbloque tiene la firma CI0123F" "|CI0123F" "$SALIDA"
@@ -90,8 +89,8 @@ verificar "producto repetido en el disco: se rechaza" "ya existe en el disco" "$
 printf "postres,Flan,10,300\npostres,Mal nombre,1,100\n" > "$TMP/mala.txt"
 SALIDA=$(./agregar_bodega "$TMP/vacio.dat" "$TMP/mala.txt" 2>&1)
 verificar "linea invalida: se rechaza indicando la linea" "linea 2: producto invalido" "$SALIDA"
-SALIDA=$(./agregar_bodega fs1.dat.ci0123 bodegas/bodega-1.txt bodega-2.txt 2>&1)
-verificar "nombre de bodega repetido: se rechaza" "ya hay una bodega llamada bodega-2.txt" "$SALIDA"
+SALIDA=$(./agregar_bodega fs1.dat.ci0123 bodegas/bodega-1.txt bodega-1.txt 2>&1)
+verificar "nombre de bodega repetido: se rechaza" "ya hay una bodega llamada bodega-1.txt" "$SALIDA"
 
 echo ""
 echo "--- 5. Capacidad maxima (1024 bloques) ---"

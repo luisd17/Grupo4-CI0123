@@ -85,8 +85,8 @@ echo "--- 5. Clases y lo que usa el servidor de productos ---"
 comprobar "existe la clase FileSystem" "1" "$(grep -c '^class FileSystem {' FileSystem.h)"
 comprobar "existe la clase Directorio (obtener, poner, indiceLibre, entradas, bloques)" "5" "$(sed -n '/^class Directorio {/,/^};/p' FileSystem.h | grep -cE 'obtener\(|poner\(|indiceLibre\(|entradas\(|bloques\(')"
 SALIDA=$(./listar_fs "$DISCO" postres)
-comprobar "Inventario (lo que usa el servidor) lee las categorias del archivo" "postres en I04-S1: 25 producto(s)" "$(echo "$SALIDA" | head -1)"
-comprobar "las categorias de las dos bodegas salen sin repetir (4)" "4 categoria(s)" "$(./listar_fs "$DISCO" | grep -o '[0-9]* categoria(s)' | head -1)"
+comprobar "Inventario (lo que usa el servidor) lee las categorias del archivo" "postres en I04-S1: 13 producto(s)" "$(echo "$SALIDA" | head -1)"
+comprobar "las categorias de las dos bodegas salen sin repetir (8)" "8 categoria(s)" "$(./listar_fs "$DISCO" | grep -o '[0-9]* categoria(s)' | head -1)"
 
 echo ""
 echo "------------------------------------"

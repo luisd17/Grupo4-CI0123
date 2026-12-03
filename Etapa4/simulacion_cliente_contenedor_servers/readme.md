@@ -2,7 +2,7 @@
 
 ```bash
 make 
-make discos           # crea datos/bodega1.dat (Bodega1) y datos/bodega2.dat (Bodega2) y levanta los dos servidores (puertos 9000 y 9001) a la vez; make parar los detiene
+make discos           # crea datos/fs1.dat.ci0123 y datos/fs2.dat.ci0123 (2 bodegas y 100 productos cada uno, de almacenamiento/bodegas/) y levanta los dos servidores (puertos 9000 y 9001) a la vez; make parar los detiene. make discos-local solo crea los discos
 ```
 
 # Crear el certificado
