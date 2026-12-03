@@ -1,0 +1,75 @@
+
+enable
+configure terminal
+hostname SWL3-G2
+no ip domain-lookup
+ip routing
+vlan 210
+ name ISLA1
+vlan 220
+ name ISLA2
+vlan 230
+ name ISLA3
+vlan 240
+ name ISLA4
+vlan 250
+ name ISLA5
+
+exit
+interface vlan 210
+ ip address 172.16.123.17 255.255.255.240
+ ip directed-broadcast
+ no shutdown
+interface vlan 220
+ ip address 172.16.123.33 255.255.255.240
+ ip directed-broadcast
+ no shutdown
+interface vlan 230
+ ip address 172.16.123.49 255.255.255.240
+ ip directed-broadcast
+ no shutdown
+interface vlan 240
+ ip address 172.16.123.65 255.255.255.240
+ ip directed-broadcast
+ no shutdown
+interface vlan 250
+ ip address 172.16.123.81 255.255.255.240
+ ip directed-broadcast
+ no shutdown
+
+exit
+interface fa0/1
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk allowed vlan 210
+ no shutdown
+interface fa0/2
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk allowed vlan 220
+ no shutdown
+interface fa0/3
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk allowed vlan 230
+ no shutdown
+interface fa0/4
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk allowed vlan 240
+ no shutdown
+interface fa0/5
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk allowed vlan 250
+ no shutdown
+
+end
+copy running-config startup-config
+
+! verify:
+! show vlan brief
+! show interfaces trunk
+! show ip interface brief | include Vlan   
+! show ip route
+

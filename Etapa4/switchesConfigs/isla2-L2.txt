@@ -1,0 +1,36 @@
+!  L2 (2960) ISLA 2 - GRUPO 2   (VLAN 220, red 172.16.123.32/28)
+!  Cable: Gi0/1 del L2  ->  Fa0/2 del L3 del grupo 2
+
+enable
+configure terminal
+hostname ISLA2-G2
+no ip domain-lookup
+vlan 220
+ name ISLA2
+exit
+interface range fa0/1 - 12
+ switchport mode access
+ switchport access vlan 220
+ spanning-tree portfast
+exit
+interface gi0/1
+ switchport mode trunk
+ switchport trunk allowed vlan 220
+exit
+interface vlan 220
+ ip address 172.16.123.34 255.255.255.240
+ no shutdown
+exit
+ip default-gateway 172.16.123.33
+ip dhcp excluded-address 172.16.123.33 172.16.123.34
+ip dhcp pool ISLA2-G2
+ network 172.16.123.32 255.255.255.240
+ default-router 172.16.123.33
+exit
+end
+copy running-config startup-config
+
+! verify:
+! show vlan brief
+! show interfaces trunk
+! show ip dhcp binding
