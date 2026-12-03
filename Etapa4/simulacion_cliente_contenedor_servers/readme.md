@@ -5,16 +5,14 @@ make
 make discos           # crea datos/bodega.dat (disco de 1024 bloques de 256 B) con Bodega1 y Bodega2
 ```
 
-## Crear el certificado (una sola vez)
-
-El intermediario atiende al cliente por SSL y necesita un certificado. Se crea a mano, `./bin/intermediario` no lo genera:
-
+# Crear el certificado
+ 
+El intermediario atiende al cliente por SSL y necesita `certificados/ci0123.pem`. `make` lo crea solo si falta. También se puede crear aparte:
+ 
 ```bash
-mkdir -p certificados
-openssl req -x509 -newkey rsa:2048 -keyout certificados/key.pem -out certificados/cert.pem -days 365 -nodes -subj "/C=CR/O=UCR/CN=ci0123"
-cat certificados/key.pem certificados/cert.pem > certificados/ci0123.pem
+make certificados
 ```
-Si falta `ci0123.pem`, el intermediario termina y muestra estos mismos comandos. Para verlo: `openssl x509 -in certificados/ci0123.pem -noout -text`.
+Para hacer uno nuevo: `make borrar_certificados && make certificados`. Para verlo: `openssl x509 -in certificados/ci0123.pem -noout -text`.
 
 ## Correr
 Cada uno en su terminal. Primero el intermediario, los servidores de productos se registran solos al arrancar:
