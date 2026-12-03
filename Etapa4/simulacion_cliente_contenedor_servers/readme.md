@@ -177,6 +177,24 @@ Después de esto hay que **reiniciar** `./bin/servidor_productos` (`Ctrl+C` y vo
 ```
 Libera sus bloques para reusarlos. Igual que al agregar, hay que reiniciar `./bin/servidor_productos`.
 
+### Cambiar productos y categorías con `admin_bodega`
+
+`./bin/admin_bodega` modifica un disco ya armado y se puede usar **con el servidor corriendo**: el disco tiene candado (`flock`) y cada cambio se hace con el disco tomado de principio a fin, así no se pierde nada aunque el servidor esté reservando stock a la vez.
+
+```bash
+./bin/admin_bodega datos/fs1.dat.ci0123 producto agregar bodega-1.txt snacks Papitas-nuevas 50 150   # bodega, categoria, producto, cantidad, precio en centavos
+./bin/admin_bodega datos/fs1.dat.ci0123 producto stock Papitas-nuevas 80      # deja el stock en 80
+./bin/admin_bodega datos/fs1.dat.ci0123 producto precio Papitas-nuevas 175    # 1.75
+./bin/admin_bodega datos/fs1.dat.ci0123 producto quitar Papitas-nuevas
+./bin/admin_bodega datos/fs1.dat.ci0123 categoria quitar snacks               # quita todos sus productos
+./bin/admin_bodega datos/fs1.dat.ci0123 bodega agregar otra.txt               # igual que agregar_bodega
+./bin/admin_bodega datos/fs1.dat.ci0123 bodega borrar otra.txt                # igual que borrar_bodega
+```
+- `<bodega>` es el nombre del archivo dentro del disco (se ve con `listar_fs`). Una categoría nueva se crea agregando su primer producto.
+- Las reglas son las del protocolo: categoría de 3 a 20 letras, producto de hasta 50 letras, números o `-`, cantidad de 0 a 99999, precio en centavos sin punto, y el nombre de un producto no se repite en el disco.
+- El servidor lee los productos del disco en cada petición, así que productos, stock y precios nuevos se ven **de inmediato**. Las categorías nuevas o quitadas el servidor las conoce solo al arrancar: hay que reiniciarlo (y el intermediario las conoce solo desde el registro).
+- Los cambios se prueban en `almacenamiento/test_fs.sh` (sección 8).
+
 ### Ver el texto de una bodega
 
 ```bash

@@ -35,6 +35,25 @@ static bool soloDigitos(const std::string& s, size_t maximo) {
     return true;
 }
 
+// productos de un texto de bodega; las lineas invalidas se saltan
+static std::vector<Producto> productosDeTexto(const std::string& texto) {
+    std::vector<Producto> productos;
+    std::istringstream contenido(texto);
+    std::string linea;
+    while (std::getline(contenido, linea)) {
+        Producto p;
+        if (Inventario::parsearLinea(linea, p)) productos.push_back(p);
+    }
+    return productos;
+}
+
+// el texto de una bodega con una linea por producto
+static std::string textoDe(const std::vector<Producto>& productos) {
+    std::string texto;
+    for (auto& p : productos) texto += Inventario::armarLinea(p);
+    return texto;
+}
+
 // la categoria y el producto se validan con las mismas regex del protocolo
 bool Inventario::categoriaValida(const std::string& categoria) {
     static const std::regex patron("^[a-zA-Z]{3,20}$");
@@ -78,14 +97,7 @@ std::vector<std::string> Inventario::bodegas() {
 
 // lee el archivo de una bodega y devuelve sus productos; las lineas invalidas se saltan
 std::vector<Producto> Inventario::productosDeBodega(const std::string& archivo) {
-    std::vector<Producto> productos;
-    std::istringstream contenido(fs_.leer(archivo));
-    std::string linea;
-    while (std::getline(contenido, linea)) {
-        Producto p;
-        if (parsearLinea(linea, p)) productos.push_back(p);
-    }
-    return productos;
+    return productosDeTexto(fs_.leer(archivo));
 }
 
 // categorias de todas las bodegas sin repetir, en orden de aparicion.
@@ -125,32 +137,31 @@ bool Inventario::buscar(const std::string& producto, Producto& resultado) {
 }
 
 // busca el producto en todas las bodegas, le suma "delta" (negativo para reservar)
-// y reescribe solo el archivo de esa bodega
+// y reescribe solo el archivo de esa bodega. Todo con el disco tomado de principio a fin, asi
+// ni otro hilo ni otra herramienta (admin_bodega) pueden cambiar la bodega entre leer y escribir
 bool Inventario::modificarCantidad(const std::string& producto, int delta, int& aplicado, Producto* encontrado) {
     std::string buscado = aMinusculas(producto);
-    for (auto& archivo : bodegas()) {
-        std::vector<Producto> lista = productosDeBodega(archivo);
-        for (auto& p : lista) {
-            if (aMinusculas(p.nombre) != buscado) continue;
-
-            // se aplica lo que se pueda: no se reserva mas de lo que hay ni se pasa del maximo de stock
-            if (delta < 0) aplicado = std::min(-delta, p.cantidad);      // reserva parcial
-            else aplicado = std::min(delta, MAX_STOCK - p.cantidad);
-            p.cantidad += (delta < 0) ? -aplicado : aplicado;
-            if (encontrado) *encontrado = p;
-            // si no cambio nada no hace falta reescribir el archivo
-            if (aplicado == 0) return true;
-
-            // se reescribe la bodega completa con la cantidad ya cambiada
-            std::string contenido;
-            for (auto& q : lista) contenido += armarLinea(q);
-            fs_.escribir(archivo, contenido);
-            return true;
-        }
-    }
-    // ninguna bodega tiene el producto
     aplicado = 0;
-    return false;
+    bool hallado = false;
+    fs_.transaccion([&](FileSystem::Transaccion& t) {
+        for (auto& archivo : t.nombres()) {
+            std::vector<Producto> lista = productosDeTexto(t.leer(archivo));
+            for (auto& p : lista) {
+                if (aMinusculas(p.nombre) != buscado) continue;
+
+                // se aplica lo que se pueda: no se reserva mas de lo que hay ni se pasa del maximo de stock
+                if (delta < 0) aplicado = std::min(-delta, p.cantidad);      // reserva parcial
+                else aplicado = std::min(delta, MAX_STOCK - p.cantidad);
+                p.cantidad += (delta < 0) ? -aplicado : aplicado;
+                if (encontrado) *encontrado = p;
+                hallado = true;
+                // si no cambio nada no hace falta reescribir el archivo
+                if (aplicado != 0) t.escribir(archivo, textoDe(lista));
+                return;
+            }
+        }
+    });
+    return hallado;
 }
 
 // reserva hasta cantidad unidades y devuelve cuantas se reservaron; el mutex evita que dos hilos
@@ -241,4 +252,140 @@ std::string Inventario::importarBodega(const std::string& archivo, const std::st
 // devuelve el texto de la bodega tal como esta guardado en el disco
 std::string Inventario::exportarBodega(const std::string& archivo) {
     return fs_.leer(archivo);
+}
+
+// ---------------------------------------------------------------------------
+// Cambios sobre bodegas que ya estan en el disco
+// ---------------------------------------------------------------------------
+
+static void revisarCantidad(int cantidad) {
+    if (cantidad < 0 || cantidad > MAX_STOCK) throw std::runtime_error("cantidad invalida (0-99999)");
+}
+
+std::string Inventario::agregarProducto(const std::string& bodega, const std::string& categoria, const std::string& producto,
+                                        int cantidad, uint32_t precioCentavos, bool& categoriaNueva) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (!categoriaValida(categoria)) throw std::runtime_error("categoria invalida \"" + categoria + "\" (3-20 letras)");
+    if (!productoValido(producto)) throw std::runtime_error("producto invalido \"" + producto + "\" (1-50 letras, numeros o -)");
+    revisarCantidad(cantidad);
+    if (precioCentavos > 999999999u) throw std::runtime_error("precio invalido (en centavos, hasta 9 digitos)");
+
+    std::string categoriaFinal = categoria;
+    categoriaNueva = true;
+    fs_.transaccion([&](FileSystem::Transaccion& t) {
+        auto nombres = t.nombres();
+        if (std::find(nombres.begin(), nombres.end(), bodega) == nombres.end()) {
+            throw std::runtime_error("no hay una bodega llamada " + bodega + " en el disco");
+        }
+        // el nombre del producto no se repite en el disco (el mensaje 50 solo trae el nombre);
+        // y si la categoria ya existe se usa como esta escrita
+        std::string buscado = aMinusculas(producto), buscadaCat = aMinusculas(categoria);
+        for (auto& n : nombres) {
+            for (auto& p : productosDeTexto(t.leer(n))) {
+                if (aMinusculas(p.nombre) == buscado) {
+                    throw std::runtime_error("el producto \"" + producto + "\" ya existe en el disco (bodega " + n + ")");
+                }
+                if (aMinusculas(p.categoria) == buscadaCat) { categoriaFinal = p.categoria; categoriaNueva = false; }
+            }
+        }
+
+        std::vector<Producto> lista = productosDeTexto(t.leer(bodega));
+        Producto nuevo;
+        nuevo.bodega = t.id(bodega);
+        nuevo.categoria = categoriaFinal;
+        nuevo.nombre = producto;
+        nuevo.cantidad = cantidad;
+        nuevo.precioCentavos = precioCentavos;
+        // va despues del ultimo producto de su categoria en esta bodega, o al final si no hay ninguno
+        size_t posicion = lista.size();
+        for (size_t i = 0; i < lista.size(); ++i) {
+            if (aMinusculas(lista[i].categoria) == buscadaCat) posicion = i + 1;
+        }
+        lista.insert(lista.begin() + posicion, nuevo);
+        t.escribir(bodega, textoDe(lista));
+    });
+    return categoriaFinal;
+}
+
+bool Inventario::quitarProducto(const std::string& producto, Producto& quitado, std::string& archivo, bool& categoriaAgotada) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::string buscado = aMinusculas(producto);
+    bool hallado = false;
+    fs_.transaccion([&](FileSystem::Transaccion& t) {
+        for (auto& nombre : t.nombres()) {
+            std::vector<Producto> lista = productosDeTexto(t.leer(nombre));
+            for (size_t i = 0; i < lista.size(); ++i) {
+                if (aMinusculas(lista[i].nombre) != buscado) continue;
+                quitado = lista[i];
+                archivo = nombre;
+                lista.erase(lista.begin() + i);
+                t.escribir(nombre, textoDe(lista));
+                hallado = true;
+                // ya no se puede saber con lo leido antes si quedan de esa categoria en otras bodegas
+                categoriaAgotada = true;
+                std::string cat = aMinusculas(quitado.categoria);
+                for (auto& otra : t.nombres()) {
+                    for (auto& p : productosDeTexto(t.leer(otra))) {
+                        if (aMinusculas(p.categoria) == cat) categoriaAgotada = false;
+                    }
+                }
+                return;
+            }
+        }
+    });
+    return hallado;
+}
+
+bool Inventario::editarProducto(const std::string& producto, const std::function<void(Producto&)>& cambio,
+                                Producto& antes, Producto& despues) {
+    std::string buscado = aMinusculas(producto);
+    bool hallado = false;
+    fs_.transaccion([&](FileSystem::Transaccion& t) {
+        for (auto& nombre : t.nombres()) {
+            std::vector<Producto> lista = productosDeTexto(t.leer(nombre));
+            for (auto& p : lista) {
+                if (aMinusculas(p.nombre) != buscado) continue;
+                antes = p;
+                cambio(p);
+                despues = p;
+                t.escribir(nombre, textoDe(lista));
+                hallado = true;
+                return;
+            }
+        }
+    });
+    return hallado;
+}
+
+bool Inventario::fijarCantidad(const std::string& producto, int cantidad, Producto& antes, Producto& despues) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    revisarCantidad(cantidad);
+    return editarProducto(producto, [cantidad](Producto& p) { p.cantidad = cantidad; }, antes, despues);
+}
+
+bool Inventario::fijarPrecio(const std::string& producto, uint32_t precioCentavos, Producto& antes, Producto& despues) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    if (precioCentavos > 999999999u) throw std::runtime_error("precio invalido (en centavos, hasta 9 digitos)");
+    return editarProducto(producto, [precioCentavos](Producto& p) { p.precioCentavos = precioCentavos; }, antes, despues);
+}
+
+int Inventario::quitarCategoria(const std::string& categoria, std::vector<std::string>& bodegasVacias) {
+    std::lock_guard<std::mutex> lock(mtx_);
+    std::string buscada = aMinusculas(categoria);
+    int quitados = 0;
+    bodegasVacias.clear();
+    fs_.transaccion([&](FileSystem::Transaccion& t) {
+        for (auto& nombre : t.nombres()) {
+            std::vector<Producto> lista = productosDeTexto(t.leer(nombre));
+            std::vector<Producto> quedan;
+            for (auto& p : lista) {
+                if (aMinusculas(p.categoria) == buscada) quitados++;
+                else quedan.push_back(p);
+            }
+            if (quedan.size() == lista.size()) continue;
+            t.escribir(nombre, textoDe(quedan));
+            if (quedan.empty()) bodegasVacias.push_back(nombre);
+        }
+    });
+    return quitados;
 }

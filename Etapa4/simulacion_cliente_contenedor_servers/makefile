@@ -5,7 +5,7 @@ SSLFLAGS = -lssl -lcrypto
 #los ejecutables salen en bin/
 BIN = bin
 $(shell mkdir -p $(BIN))
-TARGETS = $(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs simulacion simulacion_grupal intermediario servidor_productos cliente agente prueba_broadcast find_interm find_server analizar_bitacora)
+TARGETS = $(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs admin_bodega simulacion simulacion_grupal intermediario servidor_productos cliente agente prueba_broadcast find_interm find_server analizar_bitacora)
 
 #cualquier cambio en un .h recompila todo
 HEADERS = $(wildcard *.h */*.h)
@@ -23,7 +23,7 @@ BITACORA = bitacora/bitacora.cc
 all: $(TARGETS) certificados/ci0123.pem
 
 #sistema de archivos (carpeta almacenamiento, el de Juan) y sus herramientas
-$(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs): $(BIN)/%: almacenamiento/%.cc $(FILESYS) $(HEADERS)
+$(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs admin_bodega): $(BIN)/%: almacenamiento/%.cc $(FILESYS) $(HEADERS)
 	$(CXX) $(CXXFLAGS) -o $@ $< $(FILESYS)
 
 #los tres programas del sistema (carpeta BigThree)
@@ -84,7 +84,7 @@ discos: all
 
 # solo los discos (sin servidores, sin OpenSSL): compila unicamente las herramientas de almacenamiento
 # y usa almacenamiento/crear_discos.sh, que es el mismo que usa el trabajo de almacenamiento
-discos-local: $(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs)
+discos-local: $(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs admin_bodega)
 	@mkdir -p datos
 	BIN=$(CURDIR)/$(BIN) OUT=$(CURDIR)/datos ./almacenamiento/crear_discos.sh
 

@@ -151,6 +151,55 @@ SALIDA=$(./dump_fs "$TMP/muchas.dat")
 verificar "el directorio vuelve a usar solo el bloque 4" "bloques: 4" "$SALIDA"
 
 echo ""
+echo "--- 8. admin_bodega: cambios con el disco ya armado ---"
+./mkfs "$TMP/admin.dat" 4 8 > /dev/null
+./agregar_bodega "$TMP/admin.dat" bodegas/bodega-1.txt > /dev/null
+ADM="./admin_bodega $TMP/admin.dat"
+SALIDA=$($ADM producto agregar bodega-1.txt snacks Papitas-nuevas 50 150 2>&1)
+verificar "producto agregar: entra en una categoria que ya existe" "OK: Papitas-nuevas agregado a bodega-1.txt en snacks" "$SALIDA"
+SALIDA=$($ADM producto agregar bodega-1.txt helados Helado-vainilla 20 300 2>&1)
+verificar "producto agregar: una categoria nueva se crea con su primer producto" "Categoria nueva: helados" "$SALIDA"
+SALIDA=$(./listar_fs "$TMP/admin.dat")
+verificar "el disco ahora tiene 5 categorias y 52 productos" "1 bodega(s), 5 categoria(s), 52 producto(s)" "$SALIDA"
+SALIDA=$($ADM producto agregar bodega-1.txt snacks papitas-nuevas 5 5 2>&1)
+verificar "producto repetido (sin importar mayusculas): se rechaza" "ya existe en el disco" "$SALIDA"
+SALIDA=$($ADM producto agregar bodega-9.txt snacks Otro 5 5 2>&1)
+verificar "bodega que no existe: se rechaza" "no hay una bodega llamada bodega-9.txt" "$SALIDA"
+SALIDA=$($ADM producto agregar bodega-1.txt snacks Otro 5 1.5 2>&1)
+verificar "precio con punto: se rechaza (va en centavos)" "precio invalido" "$SALIDA"
+SALIDA=$($ADM producto agregar bodega-1.txt snacks Otro 100000 5 2>&1)
+verificar "cantidad mayor a 99999: se rechaza" "cantidad invalida" "$SALIDA"
+SALIDA=$($ADM producto stock papitas-nuevas 80 2>&1)
+verificar "producto stock: cambia la cantidad" "stock 50 -> 80" "$SALIDA"
+SALIDA=$($ADM producto precio Papitas-nuevas 175 2>&1)
+verificar "producto precio: cambia el precio" "precio 1.50 -> 1.75" "$SALIDA"
+SALIDA=$(./listar_fs "$TMP/admin.dat" snacks)
+verificar "el cambio quedo en el disco (80 unidades a 1.75)" "cantidad=80     precio=1.75      [I04-S8-B01]" "$SALIDA"
+SALIDA=$($ADM producto quitar Helado-vainilla 2>&1)
+verificar "producto quitar: avisa que la categoria se quedo sin productos" "La categoria helados ya no tiene productos" "$SALIDA"
+SALIDA=$($ADM producto quitar Helado-vainilla 2>&1)
+verificar "quitar un producto que ya no esta: error" "no existe el producto" "$SALIDA"
+SALIDA=$($ADM categoria quitar caramelos 2>&1)
+verificar "categoria quitar: quita todos sus productos" "categoria caramelos quitada (13 productos)" "$SALIDA"
+SALIDA=$(./listar_fs "$TMP/admin.dat")
+verificar "quedan 3 categorias y 38 productos" "1 bodega(s), 3 categoria(s), 38 producto(s)" "$SALIDA"
+echo "pan,Pan-baguette,60,180" > "$TMP/extra.txt"
+SALIDA=$($ADM bodega agregar "$TMP/extra.txt" 2>&1)
+verificar "bodega agregar: guarda una bodega nueva" "extra.txt guardada como bodega" "$SALIDA"
+SALIDA=$($ADM bodega borrar extra.txt 2>&1)
+verificar "bodega borrar: la quita del disco" "bodega extra.txt borrada" "$SALIDA"
+
+./mkfs "$TMP/paralelo.dat" 4 9 > /dev/null
+./agregar_bodega "$TMP/paralelo.dat" bodegas/bodega-1.txt > /dev/null
+for i in $(seq 1 15); do
+    ./admin_bodega "$TMP/paralelo.dat" producto agregar bodega-1.txt snacks Par-s-$i 5 100 > /dev/null 2>&1 &
+    ./admin_bodega "$TMP/paralelo.dat" producto agregar bodega-1.txt chocolates Par-c-$i 5 100 > /dev/null 2>&1 &
+done
+wait
+SALIDA=$(./listar_fs "$TMP/paralelo.dat")
+verificar "30 agregados a la vez desde procesos distintos: no se pierde ninguno" "1 bodega(s), 4 categoria(s), 80 producto(s)" "$SALIDA"
+
+echo ""
 echo "------------------------------------"
 echo "  Pasaron: $PASARON   Fallaron: $FALLARON"
 echo "------------------------------------"

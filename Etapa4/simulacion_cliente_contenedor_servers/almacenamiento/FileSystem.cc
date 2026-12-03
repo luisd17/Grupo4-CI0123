@@ -712,6 +712,11 @@ void FileSystem::anexar(const std::string& nombre, const std::string& texto) {
 // los archivos del directorio, en el orden de sus posiciones
 std::vector<EntradaDir> FileSystem::listar() {
     Acceso acceso(*this);
+    return listarSinCandado();
+}
+
+// lo mismo, para quien ya tiene el candado tomado (la transaccion)
+std::vector<EntradaDir> FileSystem::listarSinCandado() {
     std::vector<EntradaDir> archivos;
     for (auto& entrada : dir_.entradas()) {
         std::string nombre, id, resto;
@@ -754,4 +759,38 @@ std::vector<uint16_t> FileSystem::bloquesDeArchivo(const std::string& nombre) {
 std::vector<uint16_t> FileSystem::bloquesDirectorio() {
     Acceso acceso(*this);
     return dir_.bloques();
+}
+
+// ---------------------------------------------------------------------------
+// Transacciones: varias operaciones con un solo candado
+// ---------------------------------------------------------------------------
+
+void FileSystem::transaccion(const std::function<void(Transaccion&)>& operacion) {
+    Acceso acceso(*this);
+    Transaccion t(*this);
+    operacion(t);
+}
+
+std::vector<std::string> FileSystem::Transaccion::nombres() {
+    std::vector<std::string> nombres;
+    for (auto& e : fs_.listarSinCandado()) nombres.push_back(std::string(e.nombre, strnlen(e.nombre, sizeof(e.nombre))));
+    return nombres;
+}
+
+std::string FileSystem::Transaccion::id(const std::string& nombre) {
+    Archivo a;
+    if (!fs_.buscarArchivo(nombre, a, false)) throw std::runtime_error("no existe el archivo " + nombre);
+    return a.id;
+}
+
+std::string FileSystem::Transaccion::leer(const std::string& nombre) {
+    Archivo a;
+    if (!fs_.buscarArchivo(nombre, a, true)) throw std::runtime_error("no existe el archivo " + nombre);
+    return a.cuerpo;
+}
+
+void FileSystem::Transaccion::escribir(const std::string& nombre, const std::string& contenido) {
+    Archivo a;
+    if (!fs_.buscarArchivo(nombre, a, false)) throw std::runtime_error("no existe el archivo " + nombre);
+    fs_.reemplazar(a, contenido);
 }

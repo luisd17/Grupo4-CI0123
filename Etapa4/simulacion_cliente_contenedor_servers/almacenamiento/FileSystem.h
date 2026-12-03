@@ -2,6 +2,7 @@
 #define FILESYSTEM_H
 
 #include <fstream>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -72,6 +73,22 @@ public:
 
     static std::string armarIdBodega(uint8_t isla, uint8_t servidor, uint16_t numero);
 
+    // Varias lecturas y escrituras seguidas con el disco tomado de principio a fin: ningun otro hilo
+    // ni proceso (el servidor reservando stock, otra herramienta) puede cambiar algo entre leer y
+    // escribir. Adentro de "operacion" se usa solo la Transaccion que recibe: los metodos publicos
+    // del FileSystem toman el candado otra vez y se quedarian esperando.
+    class Transaccion {
+    public:
+        explicit Transaccion(FileSystem& fs) : fs_(fs) {}
+        std::vector<std::string> nombres();                                    // los archivos (bodegas) del disco
+        std::string id(const std::string& nombre);
+        std::string leer(const std::string& nombre);                           // sin el encabezado
+        void escribir(const std::string& nombre, const std::string& contenido);
+    private:
+        FileSystem& fs_;
+    };
+    void transaccion(const std::function<void(Transaccion&)>& operacion);
+
 private:
     friend class Directorio;   // el directorio lee y escribe bloques y pide bloques libres
 
@@ -122,6 +139,7 @@ private:
         std::string cuerpo;     // contenido sin encabezado (solo si se pidio completo)
     };
     bool buscarArchivo(const std::string& nombre, Archivo& encontrado, bool completo);
+    std::vector<EntradaDir> listarSinCandado();
     void reemplazar(const Archivo& archivo, const std::string& cuerpo);
 };
 
