@@ -68,13 +68,35 @@ distclean: clean
 
 .PHONY: all clean distclean
 
-# crea el disco de demostracion datos/bodega.dat (bodegas 1 y 2) con el file system de almacenamiento/
+# crea un disco por bodega (datos/bodega1.dat y datos/bodega2.dat) y levanta los dos servidores a la vez,
+# (los datos de demo estan en pruebas/bodegas_demo/; pruebas/bodegas_prueba/ queda para los scripts de prueba)
+# cada uno con las categorias de su bodega (una categoria no puede estar en dos servidores de la isla).
+# Se registran en el intermediario local (127.0.0.1:8081), que hay que levantar aparte: ./bin/intermediario 8080 8081
+# Logs en datos/servidor_NN.out y pid en datos/servidor_NN.pid; se detienen con: make parar
 discos: all
+	@$(MAKE) --no-print-directory parar
+	@$(MAKE) --no-print-directory discos-local
+	@./bin/servidor_productos 9000 datos/bodega1.dat 127.0.0.1 8081 < /dev/null > datos/servidor_00.out 2>&1 & echo $$! > datos/servidor_00.pid
+	@./bin/servidor_productos 9001 datos/bodega2.dat 127.0.0.1 8081 < /dev/null > datos/servidor_01.out 2>&1 & echo $$! > datos/servidor_01.pid
+	@sleep 1
+	@echo "Servidores levantados: SERV_00 (Bodega1: postres, caramelos, snacks, chocolates) puerto 9000 | SERV_01 (Bodega2: reposteria, bebidas, pan, frutas) puerto 9001"
+	@echo "Se registran solos cuando el intermediario este arriba (127.0.0.1:8081). Para detenerlos: make parar"
+
+# solo los discos (sin servidores, sin OpenSSL): compila unicamente las herramientas de almacenamiento
+discos-local: $(addprefix $(BIN)/, mkfs agregar_bodega extraer_bodega borrar_bodega listar_fs dump_fs)
 	@mkdir -p datos
-	./bin/mkfs datos/bodega.dat 4 1
-	./bin/agregar_bodega datos/bodega.dat pruebas/bodegas_prueba/bodega-1.txt Bodega1
-	./bin/agregar_bodega datos/bodega.dat pruebas/bodegas_prueba/bodega-2.txt Bodega2
-.PHONY: discos
+	./bin/mkfs datos/bodega1.dat 4 1
+	./bin/mkfs datos/bodega2.dat 4 2
+	./bin/agregar_bodega datos/bodega1.dat pruebas/bodegas_demo/bodega-1.txt Bodega1
+	./bin/agregar_bodega datos/bodega2.dat pruebas/bodegas_demo/bodega-2.txt Bodega2
+
+
+# detiene los servidores levantados por make discos (envian la baja al intermediario)
+parar:
+	@for f in datos/servidor_00.pid datos/servidor_01.pid; do \
+		if [ -f $$f ]; then kill $$(cat $$f) 2>/dev/null || true; rm -f $$f; fi; \
+	done
+.PHONY: discos discos-local parar
 
 # certificado SSL del intermediario y del servidor
 certificados/ci0123.pem:
